@@ -17,23 +17,40 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.model.ScoreTier
 
 private val LightColorScheme = lightColorScheme(
   primary = AccentCharcoal,
   onPrimary = SurfaceCardLight,
   primaryContainer = SurfaceVariantLight,
   onPrimaryContainer = TextPrimaryLight,
-  secondary = TextSecondaryLight,
+  secondary = SecondarySageLight,
   onSecondary = SurfaceCardLight,
+  secondaryContainer = SecondaryContainerLight,
+  onSecondaryContainer = OnSecondaryContainerLight,
+  tertiary = TertiaryBronzeLight,
+  onTertiary = SurfaceCardLight,
+  tertiaryContainer = TertiaryContainerLight,
+  onTertiaryContainer = OnTertiaryContainerLight,
   background = CanvasBackgroundLight,
   onBackground = TextPrimaryLight,
   surface = SurfaceCardLight,
   onSurface = TextPrimaryLight,
   surfaceVariant = SurfaceVariantLight,
   onSurfaceVariant = TextSecondaryLight,
+  surfaceTint = SecondarySageLight,
+  surfaceContainerLowest = SurfaceCardLight,
+  surfaceContainerLow = CanvasBackgroundLight,
+  surfaceContainer = SurfaceVariantLight,
+  surfaceContainerHigh = SurfaceContainerHighLight,
+  surfaceContainerHighest = BorderLight,
   outline = BorderLight,
+  outlineVariant = CompletedBorderLight,
+  scrim = ScrimLight,
   error = AlertTextLight,
-  onError = SurfaceCardLight
+  onError = SurfaceCardLight,
+  errorContainer = AlertContainerLight,
+  onErrorContainer = AlertStrongTextLight
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -41,17 +58,33 @@ private val DarkColorScheme = darkColorScheme(
   onPrimary = CanvasBackgroundDark,
   primaryContainer = SurfaceVariantDark,
   onPrimaryContainer = TextPrimaryDark,
-  secondary = TextSecondaryDark,
+  secondary = SecondarySageDark,
   onSecondary = CanvasBackgroundDark,
+  secondaryContainer = SecondaryContainerDark,
+  onSecondaryContainer = OnSecondaryContainerDark,
+  tertiary = TertiaryBronzeDark,
+  onTertiary = CanvasBackgroundDark,
+  tertiaryContainer = TertiaryContainerDark,
+  onTertiaryContainer = OnTertiaryContainerDark,
   background = CanvasBackgroundDark,
   onBackground = TextPrimaryDark,
   surface = SurfaceCardDark,
   onSurface = TextPrimaryDark,
   surfaceVariant = SurfaceVariantDark,
   onSurfaceVariant = TextSecondaryDark,
+  surfaceTint = SecondarySageDark,
+  surfaceContainerLowest = CanvasBackgroundDark,
+  surfaceContainerLow = SurfaceCardDark,
+  surfaceContainer = SurfaceVariantDark,
+  surfaceContainerHigh = SurfaceContainerHighDark,
+  surfaceContainerHighest = BorderDark,
   outline = BorderDark,
+  outlineVariant = CompletedBorderDark,
+  scrim = ScrimDark,
   error = AlertTextDark,
-  onError = CanvasBackgroundDark
+  onError = CanvasBackgroundDark,
+  errorContainer = AlertContainerDark,
+  onErrorContainer = AlertStrongTextDark
 )
 
 @Immutable
@@ -65,6 +98,9 @@ data class EquilibrioColors(
   val textTertiary: Color,
   val accentPrimary: Color,
   val onAccentPrimary: Color,
+  val secondaryAccent: Color,
+  val secondaryContainer: Color,
+  val onSecondaryContainer: Color,
   val heroSurface: Color,
   val onHeroSurface: Color,
   val heroBorder: Color,
@@ -109,8 +145,35 @@ data class EquilibrioColors(
   val loginSquare: Color,
   val loginInk: Color,
   val loginOnInk: Color,
-  val loginMuted: Color
-)
+  val loginMuted: Color,
+  val dimAutoestima: Color,
+  val dimEjercicio: Color,
+  val dimDescanso: Color,
+  val dimRelaciones: Color,
+  val dimHobbies: Color,
+  val dimExcelencia: Color,
+  val tierCritical: Color,
+  val tierDeveloping: Color,
+  val tierSolid: Color,
+  val tierExceptional: Color
+) {
+  fun dimensionColor(index: Int): Color = when (index) {
+    0 -> dimAutoestima
+    1 -> dimEjercicio
+    2 -> dimDescanso
+    3 -> dimRelaciones
+    4 -> dimHobbies
+    5 -> dimExcelencia
+    else -> accentPrimary
+  }
+
+  fun scoreTierColor(tier: ScoreTier): Color = when (tier) {
+    ScoreTier.CRITICAL -> tierCritical
+    ScoreTier.DEVELOPING -> tierDeveloping
+    ScoreTier.SOLID -> tierSolid
+    ScoreTier.EXCEPTIONAL -> tierExceptional
+  }
+}
 
 private val LightEquilibrioColors = EquilibrioColors(
   canvasBackground = CanvasBackgroundLight,
@@ -122,6 +185,9 @@ private val LightEquilibrioColors = EquilibrioColors(
   textTertiary = TextTertiaryLight,
   accentPrimary = AccentCharcoal,
   onAccentPrimary = SurfaceCardLight,
+  secondaryAccent = SecondarySageLight,
+  secondaryContainer = SecondaryContainerLight,
+  onSecondaryContainer = OnSecondaryContainerLight,
   heroSurface = HeroSurfaceLight,
   onHeroSurface = OnHeroSurfaceLight,
   heroBorder = Color.Transparent,
@@ -162,11 +228,21 @@ private val LightEquilibrioColors = EquilibrioColors(
   avatarWarmFg = AvatarWarmFgLight,
   heroGold = HeroGold,
   heroFrost = HeroFrost,
-  loginCanvas = LoginEditorialCanvas,
-  loginSquare = LoginEditorialSquare,
-  loginInk = LoginEditorialInk,
-  loginOnInk = LoginEditorialOnInk,
-  loginMuted = LoginEditorialMuted
+  loginCanvas = LoginEditorialCanvasLight,
+  loginSquare = LoginEditorialSquareLight,
+  loginInk = LoginEditorialInkLight,
+  loginOnInk = LoginEditorialOnInkLight,
+  loginMuted = LoginEditorialMutedLight,
+  dimAutoestima = ColorAutoestima,
+  dimEjercicio = ColorEjercicio,
+  dimDescanso = ColorDescanso,
+  dimRelaciones = ColorRelaciones,
+  dimHobbies = ColorHobbies,
+  dimExcelencia = ColorExcelencia,
+  tierCritical = TierCriticalLight,
+  tierDeveloping = TierDevelopingLight,
+  tierSolid = TierSolidLight,
+  tierExceptional = TierExceptionalLight
 )
 
 private val DarkEquilibrioColors = EquilibrioColors(
@@ -179,6 +255,9 @@ private val DarkEquilibrioColors = EquilibrioColors(
   textTertiary = TextTertiaryDark,
   accentPrimary = AccentCharcoalDark,
   onAccentPrimary = CanvasBackgroundDark,
+  secondaryAccent = SecondarySageDark,
+  secondaryContainer = SecondaryContainerDark,
+  onSecondaryContainer = OnSecondaryContainerDark,
   heroSurface = HeroSurfaceDark,
   onHeroSurface = OnHeroSurfaceDark,
   heroBorder = BorderDark,
@@ -219,11 +298,21 @@ private val DarkEquilibrioColors = EquilibrioColors(
   avatarWarmFg = AvatarWarmFgDark,
   heroGold = HeroGold,
   heroFrost = HeroFrost,
-  loginCanvas = LoginEditorialCanvas,
-  loginSquare = LoginEditorialSquare,
-  loginInk = LoginEditorialInk,
-  loginOnInk = LoginEditorialOnInk,
-  loginMuted = LoginEditorialMuted
+  loginCanvas = LoginEditorialCanvasDark,
+  loginSquare = LoginEditorialSquareDark,
+  loginInk = LoginEditorialInkDark,
+  loginOnInk = LoginEditorialOnInkDark,
+  loginMuted = LoginEditorialMutedDark,
+  dimAutoestima = ColorAutoestimaDark,
+  dimEjercicio = ColorEjercicioDark,
+  dimDescanso = ColorDescansoDark,
+  dimRelaciones = ColorRelacionesDark,
+  dimHobbies = ColorHobbiesDark,
+  dimExcelencia = ColorExcelenciaDark,
+  tierCritical = TierCriticalDark,
+  tierDeveloping = TierDevelopingDark,
+  tierSolid = TierSolidDark,
+  tierExceptional = TierExceptionalDark
 )
 
 val LocalEquilibrioColors = staticCompositionLocalOf { LightEquilibrioColors }
@@ -243,7 +332,7 @@ val AppShapes = Shapes(
 @Composable
 fun MyApplicationTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
-  dynamicColor: Boolean = false, // Keep clean minimal palette consistent
+  dynamicColor: Boolean = false, // Keep cohesive editorial palette consistent
   content: @Composable () -> Unit,
 ) {
   val colorScheme = when {

@@ -46,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EventRepeat
@@ -70,6 +72,7 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -171,6 +174,8 @@ fun SettingsScreen(
   onUpdateProfileIdentity: (name: String, zodiacSign: String, zodiacSymbol: String) -> Unit,
   onOpenEditMonthlyGoal: () -> Unit,
   onShowFeedback: (String) -> Unit,
+  onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
+  onSignOut: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
@@ -305,7 +310,14 @@ fun SettingsScreen(
                     onSaveEmail = { newEmail ->
                       onUpdateAppPreferences(appPreferences.copy(accountEmail = newEmail))
                       onShowFeedback("Correo de sincronización actualizado")
-                    }
+                    },
+                    onSyncNow = { onResult ->
+                      onSyncNow { success, message ->
+                        onShowFeedback(message)
+                        onResult(success, message)
+                      }
+                    },
+                    onSignOut = onSignOut
                   )
                 }
 
@@ -1101,7 +1113,11 @@ private fun HabitsDetailScreen(
         },
         colors = SwitchDefaults.colors(
           checkedThumbColor = eqColors.onAccentPrimary,
-          checkedTrackColor = eqColors.accentPrimary
+          checkedTrackColor = eqColors.accentPrimary,
+          checkedBorderColor = eqColors.accentPrimary,
+          uncheckedThumbColor = eqColors.textSecondary,
+          uncheckedTrackColor = eqColors.surfaceVariant,
+          uncheckedBorderColor = eqColors.border
         ),
         modifier = Modifier.testTag("switch_confirm_habits")
       )
@@ -1176,12 +1192,18 @@ private fun WeekStartOptionCard(
 private fun SyncDetailScreen(
   accountEmail: String,
   completedMissionsCount: Int,
-  onSaveEmail: (String) -> Unit
+  onSaveEmail: (String) -> Unit,
+  onSyncNow: ((Boolean, String) -> Unit) -> Unit,
+  onSignOut: (() -> Unit)?
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val haptic = LocalHapticFeedback.current
   var emailInput by remember(accountEmail) { mutableStateOf(accountEmail) }
+  var isSyncing by remember { mutableStateOf(false) }
+  var lastSyncStatus by remember { mutableStateOf<String?>(null) }
   val saveInteraction = rememberBounceInteractionSource()
+  val syncNowInteraction = rememberBounceInteractionSource()
+  val signOutInteraction = rememberBounceInteractionSource()
 
   val isValidEmail = remember(emailInput) {
     val trimmed = emailInput.trim()
@@ -1214,7 +1236,7 @@ private fun SyncDetailScreen(
         Spacer(modifier = Modifier.width(12.dp))
         Column {
           Text(
-            text = "Cuenta vinculada",
+            text = "Cuenta vinculada en la nube",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = eqColors.textPrimary
           )
@@ -1224,6 +1246,69 @@ private fun SyncDetailScreen(
             color = eqColors.textSecondary
           )
         }
+      }
+
+      Spacer(modifier = Modifier.height(14.dp))
+      HorizontalDivider(color = eqColors.border)
+      Spacer(modifier = Modifier.height(14.dp))
+
+      Button(
+        onClick = {
+          if (!isSyncing) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            isSyncing = true
+            onSyncNow { _, message ->
+              isSyncing = false
+              lastSyncStatus = message
+            }
+          }
+        },
+        enabled = !isSyncing,
+        interactionSource = syncNowInteraction,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = eqColors.heroSurface,
+          contentColor = eqColors.onHeroSurface
+        ),
+        contentPadding = PaddingValues(vertical = 13.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .bouncyScale(syncNowInteraction, scaleDown = 0.95f)
+          .testTag("btn_sync_now")
+      ) {
+        if (isSyncing) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            color = eqColors.onHeroSurface,
+            strokeWidth = 2.dp
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Sincronizando con la nube...",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+          )
+        } else {
+          Icon(
+            imageVector = Icons.Outlined.CloudUpload,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Sincronizar ahora en la nube",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+          )
+        }
+      }
+
+      if (lastSyncStatus != null) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+          text = lastSyncStatus.orEmpty(),
+          style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+          color = eqColors.accentPrimary
+        )
       }
 
       Spacer(modifier = Modifier.height(14.dp))
@@ -1253,7 +1338,14 @@ private fun SyncDetailScreen(
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
           focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border
+          unfocusedBorderColor = eqColors.border,
+          focusedContainerColor = eqColors.surfaceCard,
+          unfocusedContainerColor = eqColors.surfaceCard,
+          focusedTextColor = eqColors.textPrimary,
+          unfocusedTextColor = eqColors.textPrimary,
+          focusedPlaceholderColor = eqColors.textTertiary,
+          unfocusedPlaceholderColor = eqColors.textTertiary,
+          cursorColor = eqColors.accentPrimary
         ),
         modifier = Modifier
           .fillMaxWidth()
@@ -1277,6 +1369,7 @@ private fun SyncDetailScreen(
         contentPadding = PaddingValues(vertical = 13.dp),
         modifier = Modifier
           .fillMaxWidth()
+          .minimumInteractiveComponentSize()
           .bouncyScale(saveInteraction, scaleDown = 0.95f)
           .testTag("btn_save_sync_email")
       ) {
@@ -1300,11 +1393,44 @@ private fun SyncDetailScreen(
         modifier = Modifier.fillMaxWidth()
       ) {
         Text(
-          text = "Tu progreso local ($completedMissionsCount acciones registradas) está respaldado en este dispositivo y asociado a tu cuenta.",
+          text = "Tu progreso ($completedMissionsCount acciones registradas, hábitos, metas y ajustes) se respalda en Firebase Firestore y se restaura automáticamente al volver a iniciar sesión con Google o correo.",
           style = MaterialTheme.typography.bodySmall,
           color = eqColors.textSecondary,
           modifier = Modifier.padding(12.dp)
         )
+      }
+
+      if (onSignOut != null) {
+        Spacer(modifier = Modifier.height(14.dp))
+        OutlinedButton(
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onSignOut()
+          },
+          interactionSource = signOutInteraction,
+          shape = RoundedCornerShape(16.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+          colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.error
+          ),
+          contentPadding = PaddingValues(vertical = 12.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .bouncyScale(signOutInteraction, scaleDown = 0.95f)
+            .testTag("btn_sign_out")
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Rounded.Logout,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Cerrar sesión",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+          )
+        }
       }
     }
   }
@@ -1357,7 +1483,14 @@ private fun ProfileAndGoalDetailScreen(
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
           focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border
+          unfocusedBorderColor = eqColors.border,
+          focusedContainerColor = eqColors.surfaceCard,
+          unfocusedContainerColor = eqColors.surfaceCard,
+          focusedTextColor = eqColors.textPrimary,
+          unfocusedTextColor = eqColors.textPrimary,
+          focusedLabelColor = eqColors.accentPrimary,
+          unfocusedLabelColor = eqColors.textSecondary,
+          cursorColor = eqColors.accentPrimary
         ),
         modifier = Modifier
           .fillMaxWidth()

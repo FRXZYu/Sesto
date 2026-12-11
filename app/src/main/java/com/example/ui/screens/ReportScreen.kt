@@ -67,9 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -151,34 +148,10 @@ fun ReportScreen(
     }
   }
 
-  val activeDimIndex = selectedDimensionIndex ?: report.lowestDimension.index
-  val activeDim = DimensionsProvider.dimensions.getOrNull(activeDimIndex) ?: report.lowestDimension
-  val ambientAccent by animateColorAsState(
-    targetValue = activeDim.accentColor,
-    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-    label = "report_ambient_accent"
-  )
-
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(eqColors.canvasBackground)
-      .drawBehind {
-        val glowCenter = Offset(size.width * 0.5f, size.height * 0.28f)
-        drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(
-              ambientAccent.copy(alpha = 0.09f),
-              ambientAccent.copy(alpha = 0.02f),
-              Color.Transparent
-            ),
-            center = glowCenter,
-            radius = size.width * 0.65f
-          ),
-          radius = size.width * 0.65f,
-          center = glowCenter
-        )
-      }
   ) {
     Column(
       modifier = Modifier
@@ -786,7 +759,7 @@ private fun MinimalArchetypeCard(
           title = "Pilar Fuerte",
           value = report.highestDimension.title,
           sub = "${report.scores[report.highestDimension.index]}/10 · Ver",
-          accentColor = report.highestDimension.accentColor,
+          accentColor = eqColors.dimensionColor(report.highestDimension.index),
           onClick = { onInspectDimension(report.highestDimension.index) },
           modifier = Modifier.weight(1f)
         )
@@ -941,8 +914,9 @@ private fun InPlaceDiagnosticExplorerCard(
   val prevInteraction = rememberBounceInteractionSource()
   val nextInteraction = rememberBounceInteractionSource()
 
+  val dimAccent = eqColors.dimensionColor(diagnostic.dimension.index)
   val accentBorder by animateColorAsState(
-    targetValue = diagnostic.dimension.accentColor.copy(alpha = 0.35f),
+    targetValue = dimAccent.copy(alpha = 0.35f),
     animationSpec = tween(320),
     label = "diag_card_border"
   )
@@ -977,18 +951,19 @@ private fun InPlaceDiagnosticExplorerCard(
           modifier = Modifier.weight(1f),
           label = "diag_header_slide"
         ) { diag ->
+          val itemAccent = eqColors.dimensionColor(diag.dimension.index)
           Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
               modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(diag.dimension.accentColor.copy(alpha = 0.12f)),
+                .background(itemAccent.copy(alpha = 0.12f)),
               contentAlignment = Alignment.Center
             ) {
               Icon(
                 imageVector = diag.dimension.icon,
                 contentDescription = null,
-                tint = diag.dimension.accentColor,
+                tint = itemAccent,
                 modifier = Modifier.size(20.dp)
               )
             }
@@ -1038,7 +1013,7 @@ private fun InPlaceDiagnosticExplorerCard(
               Text(
                 text = "${diag.score}/10 · ${diag.tier.label}",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = Color(diag.tier.badgeColorHex),
+                color = eqColors.scoreTierColor(diag.tier),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
               )
@@ -1221,13 +1196,14 @@ private fun InPlaceDiagnosticExplorerCard(
                   color = if (diag.score <= 5) eqColors.alertText else eqColors.textSecondary
                 )
                 diag.blindSpots.forEach { spot ->
+                  val spotAccent = eqColors.dimensionColor(diag.dimension.index)
                   Row(verticalAlignment = Alignment.Top) {
                     Box(
                       modifier = Modifier
                         .padding(top = 6.dp, end = 8.dp)
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(diag.dimension.accentColor)
+                        .background(spotAccent)
                     )
                     Text(
                       text = spot,
@@ -1242,14 +1218,15 @@ private fun InPlaceDiagnosticExplorerCard(
           }
 
           DiagnosticDetailSubTab.ACTIONS -> {
+            val actionAccent = eqColors.dimensionColor(diag.dimension.index)
             Box(
               modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(diag.dimension.accentColor.copy(alpha = 0.08f))
+                .background(actionAccent.copy(alpha = 0.08f))
                 .border(
                   1.dp,
-                  diag.dimension.accentColor.copy(alpha = 0.25f),
+                  actionAccent.copy(alpha = 0.25f),
                   RoundedCornerShape(16.dp)
                 )
                 .padding(14.dp)
@@ -1261,14 +1238,14 @@ private fun InPlaceDiagnosticExplorerCard(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp
                   ),
-                  color = diag.dimension.accentColor
+                  color = actionAccent
                 )
                 diag.actionableImprovements.forEach { action ->
                   Row(verticalAlignment = Alignment.Top) {
                     Icon(
                       imageVector = Icons.Outlined.Check,
                       contentDescription = null,
-                      tint = diag.dimension.accentColor,
+                      tint = actionAccent,
                       modifier = Modifier
                         .padding(top = 2.dp, end = 6.dp)
                         .size(15.dp)

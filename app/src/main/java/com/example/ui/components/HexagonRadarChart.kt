@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -149,17 +148,10 @@ fun CompactHexagonProgress(
       }
       path.close()
 
-      // Gradient fill
+      // Clean editorial tonal fill
       drawPath(
         path = path,
-        brush = Brush.radialGradient(
-          colors = listOf(
-            eqColors.accentPrimary.copy(alpha = 0.35f),
-            eqColors.accentPrimary.copy(alpha = 0.15f)
-          ),
-          center = center,
-          radius = maxRadius
-        ),
+        color = eqColors.accentPrimary.copy(alpha = 0.14f),
         style = Fill
       )
 
@@ -177,7 +169,7 @@ fun CompactHexagonProgress(
       // Vertex dots for answered questions
       points.forEachIndexed { i, pt ->
         val isAnswered = scores.containsKey(i)
-        val color = DimensionsProvider.dimensions[i].accentColor
+        val color = eqColors.dimensionColor(i)
         drawCircle(
           color = if (isAnswered) color else eqColors.border,
           radius = if (isAnswered) 2.5.dp.toPx() else 1.5.dp.toPx(),
@@ -454,17 +446,10 @@ fun ExpandedHexagonRadarChart(
           }
           currentPath.close()
 
-          // Gradient fill
+          // Crisp tonal fill
           drawPath(
             path = currentPath,
-            brush = Brush.radialGradient(
-              colors = listOf(
-                eqColors.accentPrimary.copy(alpha = 0.30f),
-                eqColors.accentPrimary.copy(alpha = 0.08f)
-              ),
-              center = center,
-              radius = maxRadius
-            ),
+            color = eqColors.accentPrimary.copy(alpha = 0.14f),
             style = Fill
           )
 
@@ -473,26 +458,21 @@ fun ExpandedHexagonRadarChart(
             path = currentPath,
             color = eqColors.accentPrimary,
             style = Stroke(
-              width = 2.8.dp.toPx(),
+              width = 2.6.dp.toPx(),
               join = StrokeJoin.Round,
               cap = StrokeCap.Round
             )
           )
 
-          // Vertex Points & Glowing Highlights
+          // Vertex Points & Crisp Selection Halo
           currentPoints.forEachIndexed { i, point ->
             val isSelected = (selectedDimensionIndex == i)
-            val accentColor = dimensions[i].accentColor
+            val accentColor = eqColors.dimensionColor(i)
 
             if (isSelected) {
               drawCircle(
-                color = accentColor.copy(alpha = 0.25f),
-                radius = 16.dp.toPx(),
-                center = point
-              )
-              drawCircle(
-                color = accentColor.copy(alpha = 0.40f),
-                radius = 10.dp.toPx(),
+                color = accentColor.copy(alpha = 0.22f),
+                radius = 13.dp.toPx(),
                 center = point
               )
             }
@@ -524,6 +504,7 @@ fun ExpandedHexagonRadarChart(
     ) {
       dimensions.forEach { dim ->
         val isSelected = selectedDimensionIndex == dim.index
+        val dimColor = eqColors.dimensionColor(dim.index)
         val score = scores[dim.index] ?: 5
         val prevScore = previousScores?.get(dim.index)
         val delta = if (prevScore != null) score - prevScore else null
@@ -548,7 +529,11 @@ fun ExpandedHexagonRadarChart(
               modifier = Modifier
                 .size(10.dp)
                 .clip(CircleShape)
-                .background(dim.accentColor)
+                .background(dimColor)
+                .then(
+                  if (isSelected) Modifier.border(1.dp, eqColors.onAccentPrimary.copy(alpha = 0.5f), CircleShape)
+                  else Modifier
+                )
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -560,7 +545,7 @@ fun ExpandedHexagonRadarChart(
             Text(
               text = "$score",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-              color = if (isSelected) dim.accentColor else eqColors.textSecondary
+              color = if (isSelected) eqColors.onAccentPrimary else eqColors.textSecondary
             )
 
             // Delta badge (vs previous response)
@@ -570,6 +555,7 @@ fun ExpandedHexagonRadarChart(
                 text = if (delta > 0) "+$delta" else "$delta",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = when {
+                  isSelected -> eqColors.onAccentPrimary.copy(alpha = 0.85f)
                   delta > 0 -> eqColors.successText
                   else -> eqColors.alertText
                 }
@@ -843,11 +829,11 @@ fun DualLayerHexagonRadarChart(
         // Puntos en los vértices del percibido (resaltado en color si está seleccionado sin datos reales)
         perceivedPoints.forEachIndexed { i, pt ->
           val isSelected = !hasRealData && selectedDimensionIndex == i
-          val dimColor = dimensions[i].accentColor
+          val dimColor = eqColors.dimensionColor(i)
           if (isSelected) {
             drawCircle(
-              color = dimColor.copy(alpha = 0.28f),
-              radius = 12.dp.toPx(),
+              color = dimColor.copy(alpha = 0.24f),
+              radius = 11.dp.toPx(),
               center = pt
             )
           }
@@ -885,17 +871,10 @@ fun DualLayerHexagonRadarChart(
           }
           realPath.close()
 
-          // Relleno degradado con transparencia
+          // Relleno tonal limpio
           drawPath(
             path = realPath,
-            brush = Brush.radialGradient(
-              colors = listOf(
-                eqColors.accentPrimary.copy(alpha = 0.32f),
-                eqColors.accentPrimary.copy(alpha = 0.08f)
-              ),
-              center = center,
-              radius = maxRadius
-            ),
+            color = eqColors.accentPrimary.copy(alpha = 0.14f),
             style = Fill
           )
 
@@ -904,21 +883,21 @@ fun DualLayerHexagonRadarChart(
             path = realPath,
             color = eqColors.accentPrimary,
             style = Stroke(
-              width = 2.6.dp.toPx(),
+              width = 2.5.dp.toPx(),
               join = StrokeJoin.Round,
               cap = StrokeCap.Round
             )
           )
 
-          // Vértices y resplandor interactivo
+          // Vértices y halo interactivo sutil
           realPoints.forEachIndexed { i, pt ->
             val isSelected = selectedDimensionIndex == i
-            val dimColor = dimensions[i].accentColor
+            val dimColor = eqColors.dimensionColor(i)
 
             if (isSelected) {
               drawCircle(
-                color = dimColor.copy(alpha = 0.30f),
-                radius = 14.dp.toPx(),
+                color = dimColor.copy(alpha = 0.24f),
+                radius = 12.dp.toPx(),
                 center = pt
               )
             }
@@ -967,6 +946,7 @@ fun DualLayerHexagonRadarChart(
       ) {
         dimensions.forEach { dim ->
           val isSelected = selectedDimensionIndex == dim.index
+          val dimColor = eqColors.dimensionColor(dim.index)
           val perceived = perceivedScores[dim.index] ?: 5
           val real = (realScores[dim.index] ?: 0f).toInt()
 
@@ -990,7 +970,11 @@ fun DualLayerHexagonRadarChart(
                 modifier = Modifier
                   .size(8.dp)
                   .clip(CircleShape)
-                  .background(dim.accentColor)
+                  .background(dimColor)
+                  .then(
+                    if (isSelected) Modifier.border(1.dp, eqColors.onAccentPrimary.copy(alpha = 0.5f), CircleShape)
+                    else Modifier
+                  )
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
@@ -1003,18 +987,18 @@ fun DualLayerHexagonRadarChart(
                 Text(
                   text = "$real",
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = if (isSelected) dim.accentColor else eqColors.accentPrimary
+                  color = if (isSelected) eqColors.onAccentPrimary else eqColors.accentPrimary
                 )
                 Text(
                   text = " / $perceived",
                   style = MaterialTheme.typography.labelSmall,
-                  color = if (isSelected) eqColors.onAccentPrimary.copy(alpha = 0.7f) else eqColors.textSecondary
+                  color = if (isSelected) eqColors.onAccentPrimary.copy(alpha = 0.75f) else eqColors.textSecondary
                 )
               } else {
                 Text(
                   text = "$perceived",
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = if (isSelected) dim.accentColor else eqColors.textSecondary
+                  color = if (isSelected) eqColors.onAccentPrimary else eqColors.textSecondary
                 )
               }
             }

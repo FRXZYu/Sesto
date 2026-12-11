@@ -19,4 +19,10 @@ interface StreakFreezeDao {
 
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertFreeze(freeze: StreakFreezeEntity): Long
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertFreezes(freezes: List<StreakFreezeEntity>)
+
+  @Query("DELETE FROM streak_freezes")
+  suspend fun deleteAllFreezes()
 }

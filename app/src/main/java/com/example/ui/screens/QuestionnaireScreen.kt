@@ -77,6 +77,7 @@ fun QuestionnaireScreen(
   val eqColors = MaterialTheme.equilibrioColors
   val dimensions = DimensionsProvider.dimensions
   val dimension = dimensions[currentStep]
+  val dimensionAccent = eqColors.dimensionColor(currentStep)
   val currentScore = scores[currentStep] ?: 7
   val totalSteps = dimensions.size
   val isLastStep = currentStep == totalSteps - 1
@@ -166,13 +167,13 @@ fun QuestionnaireScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
               .clip(RoundedCornerShape(12.dp))
-              .background(dimension.accentColor.copy(alpha = 0.12f))
+              .background(dimensionAccent.copy(alpha = 0.12f))
               .padding(horizontal = 12.dp, vertical = 6.dp)
           ) {
             Icon(
               imageVector = dimension.icon,
               contentDescription = null,
-              tint = dimension.accentColor,
+              tint = dimensionAccent,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -182,7 +183,7 @@ fun QuestionnaireScreen(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
               ),
-              color = dimension.accentColor
+              color = dimensionAccent
             )
           }
 
@@ -224,7 +225,7 @@ fun QuestionnaireScreen(
           // Rating Selector (1 to 10)
           RatingSelector(
             currentScore = currentScore,
-            accentColor = dimension.accentColor,
+            accentColor = dimensionAccent,
             onScoreSelected = { newScore ->
               onScoreSelected(currentStep, newScore)
             }
@@ -262,7 +263,7 @@ fun QuestionnaireScreen(
                   Text(
                     text = "10 · Nivel Pleno",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = dimension.accentColor
+                    color = dimensionAccent
                   )
                   Text(
                     text = dimension.maxLabel,
@@ -285,7 +286,7 @@ fun QuestionnaireScreen(
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      dimensions.forEachIndexed { idx, dim ->
+      dimensions.forEachIndexed { idx, _ ->
         val isCompleted = scores.containsKey(idx)
         val isCurrent = idx == currentStep
 
@@ -297,7 +298,7 @@ fun QuestionnaireScreen(
             .background(
               when {
                 isCurrent -> eqColors.accentPrimary
-                isCompleted -> dim.accentColor
+                isCompleted -> eqColors.dimensionColor(idx)
                 else -> eqColors.border
               }
             )

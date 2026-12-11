@@ -40,6 +40,15 @@ interface CompletionDao {
   @Query("SELECT * FROM completions WHERE missionId = :missionId AND date = :date LIMIT 1")
   suspend fun findCompletion(missionId: String, date: String): CompletionEntity?
 
+  @Query("SELECT * FROM completions ORDER BY completedAtMillis DESC, id DESC")
+  suspend fun getAllCompletionsOnce(): List<CompletionEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertCompletions(completions: List<CompletionEntity>)
+
   @Query("SELECT DISTINCT date FROM completions ORDER BY date ASC")
   fun getAllActiveDates(): Flow<List<String>>
+
+  @Query("DELETE FROM completions")
+  suspend fun deleteAllCompletions()
 }

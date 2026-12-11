@@ -158,7 +158,10 @@ fun BirthDateScreen(
             focusedBorderColor = eqColors.accentPrimary,
             unfocusedBorderColor = eqColors.border,
             focusedTextColor = eqColors.textPrimary,
-            unfocusedTextColor = eqColors.textPrimary
+            unfocusedTextColor = eqColors.textPrimary,
+            focusedLabelColor = eqColors.accentPrimary,
+            unfocusedLabelColor = eqColors.textSecondary,
+            cursorColor = eqColors.accentPrimary
           ),
           modifier = Modifier
             .weight(1f)
@@ -177,7 +180,10 @@ fun BirthDateScreen(
             focusedBorderColor = eqColors.accentPrimary,
             unfocusedBorderColor = eqColors.border,
             focusedTextColor = eqColors.textPrimary,
-            unfocusedTextColor = eqColors.textPrimary
+            unfocusedTextColor = eqColors.textPrimary,
+            focusedLabelColor = eqColors.accentPrimary,
+            unfocusedLabelColor = eqColors.textSecondary,
+            cursorColor = eqColors.accentPrimary
           ),
           modifier = Modifier
             .weight(1f)
@@ -196,7 +202,10 @@ fun BirthDateScreen(
             focusedBorderColor = eqColors.accentPrimary,
             unfocusedBorderColor = eqColors.border,
             focusedTextColor = eqColors.textPrimary,
-            unfocusedTextColor = eqColors.textPrimary
+            unfocusedTextColor = eqColors.textPrimary,
+            focusedLabelColor = eqColors.accentPrimary,
+            unfocusedLabelColor = eqColors.textSecondary,
+            cursorColor = eqColors.accentPrimary
           ),
           modifier = Modifier
             .weight(1.3f)

@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -38,11 +39,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -96,6 +99,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginScreen(
   onContinueWithGoogle: () -> Unit,
+  onOpenEmailSignIn: () -> Unit = {},
+  isExternalLoading: Boolean = false,
+  externalError: String? = null,
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
@@ -106,6 +112,9 @@ fun LoginScreen(
 
   var isLoading by remember { mutableStateOf(false) }
   var errorMessage by remember { mutableStateOf<String?>(null) }
+
+  val combinedLoading = isLoading || isExternalLoading
+  val combinedError = errorMessage ?: externalError
 
   val handleGoogleSignIn: () -> Unit = {
     isLoading = true
@@ -350,12 +359,12 @@ fun LoginScreen(
           Column(modifier = Modifier.fillMaxWidth()) {
             Button(
               onClick = {
-                if (!isLoading) {
+                if (!combinedLoading) {
                   haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   handleGoogleSignIn()
                 }
               },
-              enabled = !isLoading,
+              enabled = !combinedLoading,
               interactionSource = buttonInteraction,
               shape = CircleShape,
               colors = ButtonDefaults.buttonColors(
@@ -378,12 +387,23 @@ fun LoginScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
               ) {
-                if (isLoading) {
+                if (combinedLoading) {
                   CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     color = eqColors.loginOnInk,
                     strokeWidth = 2.5.dp
                   )
+                  if (isExternalLoading) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                      text = "Restaurando tu cuenta...",
+                      style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                      ),
+                      color = eqColors.loginOnInk
+                    )
+                  }
                 } else {
                   GoogleGMark(modifier = Modifier.size(19.dp))
                   Spacer(modifier = Modifier.width(12.dp))
@@ -409,7 +429,51 @@ fun LoginScreen(
               }
             }
 
-            AnimatedVisibility(visible = errorMessage != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val emailButtonInteraction = rememberBounceInteractionSource()
+            OutlinedButton(
+              onClick = {
+                if (!combinedLoading) {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onOpenEmailSignIn()
+                }
+              },
+              enabled = !combinedLoading,
+              interactionSource = emailButtonInteraction,
+              shape = CircleShape,
+              border = BorderStroke(1.dp, eqColors.border),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = eqColors.surfaceCard,
+                contentColor = eqColors.loginInk
+              ),
+              contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .minimumInteractiveComponentSize()
+                .bouncyScale(emailButtonInteraction, scaleDown = 0.94f)
+                .testTag("login_email_button")
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Email,
+                contentDescription = null,
+                tint = eqColors.loginInk,
+                modifier = Modifier.size(19.dp)
+              )
+              Spacer(modifier = Modifier.width(10.dp))
+              Text(
+                text = "Continuar con correo",
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontWeight = FontWeight.SemiBold,
+                  fontSize = 15.sp,
+                  letterSpacing = 0.1.sp
+                ),
+                color = eqColors.loginInk
+              )
+            }
+
+            AnimatedVisibility(visible = combinedError != null) {
               Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -419,7 +483,7 @@ fun LoginScreen(
                   .testTag("login_error_banner")
               ) {
                 Text(
-                  text = errorMessage.orEmpty(),
+                  text = combinedError.orEmpty(),
                   style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                   color = MaterialTheme.colorScheme.onErrorContainer,
                   modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)

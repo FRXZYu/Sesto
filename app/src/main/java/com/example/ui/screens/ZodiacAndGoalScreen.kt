@@ -287,7 +287,8 @@ fun ZodiacAndGoalScreen(
           focusedBorderColor = eqColors.accentPrimary,
           unfocusedBorderColor = eqColors.border,
           focusedTextColor = eqColors.textPrimary,
-          unfocusedTextColor = eqColors.textPrimary
+          unfocusedTextColor = eqColors.textPrimary,
+          cursorColor = eqColors.accentPrimary
         ),
         modifier = Modifier
           .fillMaxWidth()

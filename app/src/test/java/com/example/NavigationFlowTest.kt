@@ -1,11 +1,31 @@
 package com.example
 
 import android.app.Application
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.AppThemeMode
 import com.example.data.AssessmentRepository
+import com.example.data.CloudSyncGateway
+import com.example.data.CloudSyncHelper
+import com.example.data.CloudUserBackup
+import com.example.data.FirstDayOfWeek
+import com.example.data.db.AppDatabase
+import com.example.data.db.CompletionEntity
+import com.example.data.db.DailyPlanEntity
+import com.example.data.db.MissionEntity
+import com.example.data.db.StreakFreezeEntity
 import com.example.model.UserProfile
 import com.example.ui.AppScreenState
 import com.example.ui.MainViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -14,26 +34,63 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NavigationFlowTest {
 
   private lateinit var app: Application
   private lateinit var repository: AssessmentRepository
+  private val testDispatcher = UnconfinedTestDispatcher()
+
+  private class FakeCloudSyncGateway(
+    var uid: String? = null,
+    var displayName: String? = null,
+    var email: String? = null,
+    var photoUrl: String? = null,
+    var backupResult: Result<CloudUserBackup?> = Result.success(null)
+  ) : CloudSyncGateway {
+    var syncCalls = 0
+
+    override fun currentUserUid(context: Context): String? = uid
+    override fun currentUserDisplayName(context: Context): String? = displayName
+    override fun currentUserEmail(context: Context): String? = email
+    override fun currentUserPhotoUrl(context: Context): String? = photoUrl
+
+    override suspend fun fetchFullUserBackup(context: Context, uid: String): Result<CloudUserBackup?> =
+      backupResult
+
+    override suspend fun restoreFullBackupToLocal(context: Context, backup: CloudUserBackup) {
+      CloudSyncHelper.restoreFullBackupToLocal(context, backup)
+    }
+
+    override suspend fun syncFullLocalStateToCloud(context: Context): Result<Unit> {
+      syncCalls += 1
+      return Result.success(Unit)
+    }
+  }
 
   @Before
   fun setUp() {
+    Dispatchers.setMain(testDispatcher)
     app = ApplicationProvider.getApplicationContext()
     repository = AssessmentRepository(app)
-    repository.resetAssessment()
+    runBlocking {
+      CloudSyncHelper.clearLocalUserData(app)
+    }
+  }
+
+  @After
+  fun tearDown() {
+    Dispatchers.resetMain()
   }
 
   @Test
   fun `fresh app starts on Login and transitions through BirthDate then Name then Photo then Zodiac then Questionnaire then Report then Home`() {
-    val viewModel = MainViewModel(app)
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     assertTrue(viewModel.uiState.value is AppScreenState.Login)
 
-    // 1. Login with Google
+    // 1. Login with Google (new user)
     viewModel.onContinueWithGoogle()
     val afterLogin = viewModel.uiState.value as AppScreenState.Loading
     assertTrue(afterLogin.nextScreen is AppScreenState.BirthDateSelection)
@@ -76,11 +133,278 @@ class NavigationFlowTest {
   }
 
   @Test
+  fun `returning user after reinstall restores full cloud backup into Room and prefs and navigates directly to Home`() = runBlocking {
+    val cloudBackup = CloudUserBackup(
+      userData = mapOf(
+        "uid" to "google_uid_kirenia",
+        "email" to "kirenia@gmail.com",
+        "name" to "Kirenia Gutierrez",
+        "zodiacSign" to "Piscis",
+        "zodiacSymbol" to "♓",
+        "monthlyGoal" to "Dormir 8 horas y entrenar 4 días",
+        "chosenFocusDimensions" to listOf(0, 2, 4),
+        "currentScores" to mapOf("0" to 7, "1" to 8, "2" to 6, "3" to 7, "4" to 8, "5" to 9),
+        "previousScores" to mapOf("0" to 5, "1" to 6, "2" to 5, "3" to 6, "4" to 7, "5" to 8),
+        "profileCompleted" to true,
+        "assessmentCompleted" to true,
+        "savedMissionIds" to listOf("saved_1", "custom_habit_1"),
+        "acceptedWeeklyChallengeId" to "weekly_2026_49",
+        "themeMode" to "DARK",
+        "firstDayOfWeek" to "SUNDAY",
+        "dailyGoalCount" to 4,
+        "confirmHabitCompletion" to false,
+        "lastGoalChangeReason" to "Mejorar descanso",
+        "dailyReminderEnabled" to true,
+        "dailyReminderHour" to 21,
+        "dailyReminderMinute" to 15,
+        "streakGuardianEnabled" to false
+      ),
+      customMissions = listOf(
+        MissionEntity(
+          id = "custom_habit_1",
+          dimensionIndex = 0,
+          title = "Caminar 20 minutos",
+          description = "Salir a caminar sin celular",
+          benefit = "Más energía",
+          durationLabel = "20 min",
+          durationMinutes = 20,
+          frequency = "Diariamente",
+          isHabit = true,
+          expReward = 35,
+          difficulty = "Media",
+          habitDays = "1,2,3,4,5",
+          habitEndRule = "Nunca",
+          createdAtMillis = 1700000000000L
+        )
+      ),
+      completions = listOf(
+        CompletionEntity(
+          missionId = "custom_habit_1",
+          dimensionIndex = 0,
+          date = "2026-12-08",
+          helpfulRating = "HELPFUL",
+          reflectionNote = "Me sentí mucho mejor",
+          completedAtMillis = 1700000500000L,
+          expAwarded = 35,
+          countsTowardDailyCap = true
+        )
+      ),
+      streakFreezes = listOf(
+        StreakFreezeEntity(
+          date = "2026-12-07",
+          expSpent = 100,
+          createdAtMillis = 1700000100000L
+        )
+      ),
+      dailyPlans = listOf(
+        DailyPlanEntity(
+          date = "2026-12-08",
+          slotIndex = 0,
+          missionId = "custom_habit_1",
+          dimensionIndex = 0,
+          wasSwapped = false
+        )
+      )
+    )
+
+    val fakeCloud = FakeCloudSyncGateway(
+      uid = "google_uid_kirenia",
+      displayName = "Kirenia",
+      email = "kirenia@gmail.com",
+      backupResult = Result.success(cloudBackup)
+    )
+
+    val viewModel = MainViewModel(app, fakeCloud)
+    assertTrue(viewModel.uiState.value is AppScreenState.Login)
+
+    viewModel.onContinueWithGoogle()
+
+    val state = withTimeout(5000) {
+      viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
+    }
+    assertTrue("Expected direct Home navigation on cloud restore, got $state", state is AppScreenState.Home)
+    val home = state as AppScreenState.Home
+    assertEquals("Kirenia Gutierrez", home.userProfile.name)
+    assertEquals("Piscis", home.userProfile.zodiacSign)
+    assertEquals("♓", home.userProfile.zodiacSymbol)
+    assertEquals("Dormir 8 horas y entrenar 4 días", home.userProfile.monthlyGoal)
+    assertEquals(setOf(0, 2, 4), home.userProfile.chosenFocusDimensions)
+
+    val restoredPrefs = repository.readAppPreferences()
+    assertEquals(AppThemeMode.DARK, restoredPrefs.themeMode)
+    assertEquals(FirstDayOfWeek.SUNDAY, restoredPrefs.firstDayOfWeek)
+    assertEquals(4, restoredPrefs.dailyGoalCount)
+    assertEquals(false, restoredPrefs.confirmHabitCompletion)
+    assertEquals("kirenia@gmail.com", restoredPrefs.accountEmail)
+    assertEquals("Mejorar descanso", restoredPrefs.lastGoalChangeReason)
+
+    val notifPrefs = repository.readNotificationPreferences()
+    assertEquals(true, notifPrefs.dailyReminderEnabled)
+    assertEquals(21, notifPrefs.dailyReminderHour)
+    assertEquals(15, notifPrefs.dailyReminderMinute)
+    assertEquals(false, notifPrefs.streakGuardianEnabled)
+
+    assertEquals(setOf("saved_1", "custom_habit_1"), repository.savedMissionIdsFlow.value)
+    assertEquals("weekly_2026_49", repository.getAcceptedWeeklyChallengeId())
+
+    val roomDb = AppDatabase.getInstance(app)
+    assertEquals(1, roomDb.missionDao().getAllCustomMissionsOnce().size)
+    assertEquals("Caminar 20 minutos", roomDb.missionDao().getAllCustomMissionsOnce().first().title)
+    assertEquals(1, roomDb.completionDao().getAllCompletionsOnce().size)
+    assertEquals("Me sentí mucho mejor", roomDb.completionDao().getAllCompletionsOnce().first().reflectionNote)
+    assertEquals(1, roomDb.streakFreezeDao().getAllFreezesOnce().size)
+    assertEquals(1, roomDb.dailyPlanDao().getAllPlansOnce().size)
+  }
+
+  @Test
+  fun `new authenticated user without cloud backup goes to BirthDateSelection`() = runBlocking {
+    val fakeCloud = FakeCloudSyncGateway(
+      uid = "new_user_uid",
+      displayName = "Kirenia Gutierrez",
+      email = "nueva@gmail.com",
+      backupResult = Result.success(null)
+    )
+
+    val viewModel = MainViewModel(app, fakeCloud)
+    viewModel.onContinueWithGoogle()
+
+    val state = withTimeout(5000) {
+      viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
+    }
+    val loading = state as AppScreenState.Loading
+    val birthDate = loading.nextScreen as AppScreenState.BirthDateSelection
+    assertEquals("Kirenia Gutierrez", birthDate.googleName)
+    assertEquals("nueva@gmail.com", birthDate.googleEmail)
+  }
+
+  @Test
+  fun `cloud fetch error keeps user on Login with error banner instead of resetting to onboarding`() = runBlocking {
+    val fakeCloud = FakeCloudSyncGateway(
+      uid = "uid_err",
+      displayName = "Kirenia",
+      email = "kirenia@gmail.com",
+      backupResult = Result.failure(IllegalStateException("Sin conexión a internet"))
+    )
+
+    val viewModel = MainViewModel(app, fakeCloud)
+    viewModel.onContinueWithGoogle()
+
+    val state = withTimeout(5000) {
+      viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
+    }
+    assertTrue(state is AppScreenState.Login)
+    val login = state as AppScreenState.Login
+    assertEquals(false, login.isRestoring)
+    assertEquals("Sin conexión a internet", login.errorMessage)
+  }
+
+  @Test
+  fun `email auth navigation opens from Login and returns cleanly`() {
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
+    assertTrue(viewModel.uiState.value is AppScreenState.Login)
+
+    viewModel.openEmailAuth()
+    assertTrue(viewModel.uiState.value is AppScreenState.EmailAuth)
+
+    viewModel.backFromEmailAuth()
+    assertTrue(viewModel.uiState.value is AppScreenState.Login)
+  }
+
+  @Test
+  fun `returning email user restores cloud backup and goes directly to Home`() = runBlocking {
+    val cloudBackup = CloudUserBackup(
+      userData = mapOf(
+        "uid" to "email_uid_123",
+        "email" to "kirenia.correo@gmail.com",
+        "name" to "Kirenia",
+        "zodiacSign" to "Piscis",
+        "zodiacSymbol" to "♓",
+        "monthlyGoal" to "Meditación diaria",
+        "chosenFocusDimensions" to listOf(1, 3),
+        "currentScores" to mapOf("0" to 8, "1" to 7, "2" to 8, "3" to 7, "4" to 8, "5" to 8),
+        "profileCompleted" to true,
+        "assessmentCompleted" to true,
+        "savedMissionIds" to emptyList<String>(),
+        "themeMode" to "LIGHT",
+        "firstDayOfWeek" to "MONDAY",
+        "dailyGoalCount" to 3,
+        "confirmHabitCompletion" to true,
+        "lastGoalChangeReason" to "",
+        "dailyReminderEnabled" to false,
+        "dailyReminderHour" to 20,
+        "dailyReminderMinute" to 0,
+        "streakGuardianEnabled" to true
+      ),
+      customMissions = emptyList(),
+      completions = emptyList(),
+      streakFreezes = emptyList(),
+      dailyPlans = emptyList()
+    )
+
+    val fakeCloud = FakeCloudSyncGateway(
+      uid = "email_uid_123",
+      displayName = null,
+      email = "kirenia.correo@gmail.com",
+      backupResult = Result.success(cloudBackup)
+    )
+
+    val viewModel = MainViewModel(app, fakeCloud)
+    viewModel.openEmailAuth()
+    viewModel.onContinueWithEmail()
+
+    val state = withTimeout(5000) {
+      viewModel.uiState.first { it !is AppScreenState.EmailAuth || !it.isRestoring }
+    }
+    assertTrue("Expected direct Home navigation for email restore, got $state", state is AppScreenState.Home)
+    val home = state as AppScreenState.Home
+    assertEquals("Kirenia", home.userProfile.name)
+    assertEquals("Meditación diaria", home.userProfile.monthlyGoal)
+    assertEquals("kirenia.correo@gmail.com", repository.readAppPreferences().accountEmail)
+  }
+
+  @Test
+  fun `new email user without displayName pre-fills name from email and cloud error stays on EmailAuth`() = runBlocking {
+    val errCloud = FakeCloudSyncGateway(
+      uid = "email_uid_err",
+      displayName = null,
+      email = "carlos@ejemplo.com",
+      backupResult = Result.failure(IllegalStateException("Error de red"))
+    )
+    val errViewModel = MainViewModel(app, errCloud)
+    errViewModel.openEmailAuth()
+    errViewModel.onContinueWithEmail()
+
+    val errState = withTimeout(5000) {
+      errViewModel.uiState.first { it !is AppScreenState.EmailAuth || !it.isRestoring }
+    }
+    assertTrue(errState is AppScreenState.EmailAuth)
+    assertEquals("Error de red", (errState as AppScreenState.EmailAuth).errorMessage)
+
+    val newCloud = FakeCloudSyncGateway(
+      uid = "email_uid_new",
+      displayName = null,
+      email = "carlos@ejemplo.com",
+      backupResult = Result.success(null)
+    )
+    val newViewModel = MainViewModel(app, newCloud)
+    newViewModel.openEmailAuth()
+    newViewModel.onContinueWithEmail()
+
+    val nextState = withTimeout(5000) {
+      newViewModel.uiState.first { it !is AppScreenState.EmailAuth || !it.isRestoring }
+    }
+    val loading = nextState as AppScreenState.Loading
+    val birthDate = loading.nextScreen as AppScreenState.BirthDateSelection
+    assertEquals("Carlos", birthDate.googleName)
+    assertEquals("carlos@ejemplo.com", birthDate.googleEmail)
+  }
+
+  @Test
   fun `continueFromReport opens onboarding when profile is incomplete`() {
     repository.markSignedIn()
     repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
 
-    val viewModel = MainViewModel(app)
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     val initialState = viewModel.uiState.value
     assertTrue(initialState is AppScreenState.Report)
     assertEquals(false, (initialState as AppScreenState.Report).isProfileCompleted)
@@ -102,7 +426,7 @@ class NavigationFlowTest {
       )
     )
 
-    val viewModel = MainViewModel(app)
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     assertTrue(viewModel.uiState.value is AppScreenState.Home)
 
     // User switches to Habilidades (tab 1) or Misiones (tab 0) and opens Estadística Hexagonal

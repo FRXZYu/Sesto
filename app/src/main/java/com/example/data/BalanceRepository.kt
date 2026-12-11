@@ -102,10 +102,12 @@ class BalanceRepository(
 
   suspend fun insertCustomMission(mission: MissionEntity) {
     missionDao.insertCustomMission(mission)
+    CloudSyncHelper.syncCustomMissionInBackground(appContext, mission)
   }
 
   suspend fun deleteCustomMission(id: String) {
     missionDao.deleteCustomMissionById(id)
+    CloudSyncHelper.deleteCustomMissionInBackground(appContext, id)
   }
 
   // ==========================================
@@ -116,10 +118,13 @@ class BalanceRepository(
 
   fun saveFocusDimensions(dimensions: Set<Int>) {
     assessmentRepository.saveFocusDimensions(dimensions)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
   }
 
   fun toggleFocusDimension(dimensionIndex: Int): Set<Int> {
-    return assessmentRepository.toggleFocusDimension(dimensionIndex)
+    return assessmentRepository.toggleFocusDimension(dimensionIndex).also {
+      CloudSyncHelper.syncUserAccountInBackground(appContext)
+    }
   }
 
   // ==========================================
@@ -290,6 +295,7 @@ class BalanceRepository(
       dailyPlanDao.deletePlanForDate(today)
       if (entities.isNotEmpty()) {
         dailyPlanDao.insertPlanEntries(entities)
+        CloudSyncHelper.syncDailyPlanInBackground(appContext, entities)
       }
       EquilibrioWidgetUpdater.requestUpdate(appContext)
       entities
@@ -350,6 +356,7 @@ class BalanceRepository(
       dailyPlanDao.deletePlanForDate(today)
       if (merged.isNotEmpty()) {
         dailyPlanDao.insertPlanEntries(merged)
+        CloudSyncHelper.syncDailyPlanInBackground(appContext, merged)
       }
       EquilibrioWidgetUpdater.requestUpdate(appContext)
       merged
@@ -407,6 +414,7 @@ class BalanceRepository(
         dimensionIndex = replacement.dimensionIndex,
         wasSwapped = true
       )
+      CloudSyncHelper.syncDailyPlanInBackground(appContext, listOf(replacementEntity))
       EquilibrioWidgetUpdater.requestUpdate(appContext)
       replacementEntity
     }
@@ -427,6 +435,7 @@ class BalanceRepository(
     val existing = completionDao.findCompletion(missionId, date)
     return if (existing != null) {
       completionDao.deleteCompletion(missionId, date)
+      CloudSyncHelper.deleteCompletionInBackground(appContext, missionId, date)
       EquilibrioWidgetUpdater.requestUpdate(appContext)
       false
     } else {
@@ -439,19 +448,20 @@ class BalanceRepository(
       } else {
         expAwarded.coerceAtLeast(0)
       }
-      completionDao.insertCompletion(
-        CompletionEntity(
-          missionId = missionId,
-          dimensionIndex = dimensionIndex,
-          date = date,
-          helpfulRating = null,
-          reflectionNote = "",
-          completedAtMillis = dayKey.currentMillis(),
-          expAwarded = finalExp,
-          countsTowardDailyCap = countsTowardDailyCap
-        )
+      val newCompletion = CompletionEntity(
+        missionId = missionId,
+        dimensionIndex = dimensionIndex,
+        date = date,
+        helpfulRating = null,
+        reflectionNote = "",
+        completedAtMillis = dayKey.currentMillis(),
+        expAwarded = finalExp,
+        countsTowardDailyCap = countsTowardDailyCap
       )
+      completionDao.insertCompletion(newCompletion)
+      CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
       assessmentRepository.removeSavedMission(missionId)
+      CloudSyncHelper.syncUserAccountInBackground(appContext)
       EquilibrioWidgetUpdater.requestUpdate(appContext)
       true
     }
@@ -552,13 +562,12 @@ class BalanceRepository(
         )
       }
 
-      val insertedId = streakFreezeDao.insertFreeze(
-        StreakFreezeEntity(
-          date = today,
-          expSpent = STREAK_FREEZE_COST_EXP,
-          createdAtMillis = dayKey.currentMillis()
-        )
+      val freezeEntity = StreakFreezeEntity(
+        date = today,
+        expSpent = STREAK_FREEZE_COST_EXP,
+        createdAtMillis = dayKey.currentMillis()
       )
+      val insertedId = streakFreezeDao.insertFreeze(freezeEntity)
       if (insertedId <= 0L) {
         return@withLock StreakFreezeResult(
           success = false,
@@ -566,6 +575,7 @@ class BalanceRepository(
         )
       }
 
+      CloudSyncHelper.syncStreakFreezeInBackground(appContext, freezeEntity)
       val updatedFrozenSet = frozenSet + today
       val updatedStreak = HexagonCalculator.calculateStreak(completions, dayKey, updatedFrozenSet)
       val remainingExp = (currentExp - STREAK_FREEZE_COST_EXP).coerceAtLeast(0)
@@ -598,6 +608,9 @@ class BalanceRepository(
         helpfulRating = rating?.name,
         reflectionNote = cleanNote
       )
+      completionDao.findCompletion(missionId, date)?.let { updated ->
+        CloudSyncHelper.syncCompletionInBackground(appContext, updated)
+      }
     } else {
       val finalExp = if (countsTowardDailyCap) {
         val expToday = completionDao.getCompletionsForDate(date).first()
@@ -608,19 +621,20 @@ class BalanceRepository(
       } else {
         expAwarded.coerceAtLeast(0)
       }
-      completionDao.insertCompletion(
-        CompletionEntity(
-          missionId = missionId,
-          dimensionIndex = dimensionIndex,
-          date = date,
-          helpfulRating = rating?.name,
-          reflectionNote = cleanNote,
-          completedAtMillis = dayKey.currentMillis(),
-          expAwarded = finalExp,
-          countsTowardDailyCap = countsTowardDailyCap
-        )
+      val newCompletion = CompletionEntity(
+        missionId = missionId,
+        dimensionIndex = dimensionIndex,
+        date = date,
+        helpfulRating = rating?.name,
+        reflectionNote = cleanNote,
+        completedAtMillis = dayKey.currentMillis(),
+        expAwarded = finalExp,
+        countsTowardDailyCap = countsTowardDailyCap
       )
+      completionDao.insertCompletion(newCompletion)
+      CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
       assessmentRepository.removeSavedMission(missionId)
+      CloudSyncHelper.syncUserAccountInBackground(appContext)
       EquilibrioWidgetUpdater.requestUpdate(appContext)
     }
   }
@@ -628,6 +642,7 @@ class BalanceRepository(
   suspend fun deleteCompletion(missionId: String, date: String = dayKey.today()): Int {
     val rows = completionDao.deleteCompletion(missionId, date)
     if (rows > 0) {
+      CloudSyncHelper.deleteCompletionInBackground(appContext, missionId, date)
       EquilibrioWidgetUpdater.requestUpdate(appContext)
     }
     return rows
@@ -642,28 +657,30 @@ class BalanceRepository(
     expAwarded: Int = 20,
     countsTowardDailyCap: Boolean = true
   ): Long {
-    val id = completionDao.insertCompletion(
-      CompletionEntity(
-        missionId = missionId,
-        dimensionIndex = dimensionIndex,
-        date = date,
-        helpfulRating = rating?.name,
-        reflectionNote = reflectionNote.trim(),
-        completedAtMillis = dayKey.currentMillis(),
-        expAwarded = expAwarded,
-        countsTowardDailyCap = countsTowardDailyCap
-      )
+    val newCompletion = CompletionEntity(
+      missionId = missionId,
+      dimensionIndex = dimensionIndex,
+      date = date,
+      helpfulRating = rating?.name,
+      reflectionNote = reflectionNote.trim(),
+      completedAtMillis = dayKey.currentMillis(),
+      expAwarded = expAwarded,
+      countsTowardDailyCap = countsTowardDailyCap
     )
+    val id = completionDao.insertCompletion(newCompletion)
+    CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
     EquilibrioWidgetUpdater.requestUpdate(appContext)
     return id
   }
 
   fun acceptWeeklyChallenge(mission: BalanceMission) {
     assessmentRepository.acceptWeeklyChallenge(mission.id)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
   }
 
   fun updateNotificationPreferences(prefs: NotificationPreferences) {
     assessmentRepository.updateNotificationPreferences(prefs)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
   }
 
   fun readNotificationPreferences(): NotificationPreferences =
@@ -675,30 +692,42 @@ class BalanceRepository(
   fun updateAppPreferences(prefs: AppPreferences) {
     assessmentRepository.updateAppPreferences(prefs)
     EquilibrioWidgetUpdater.requestUpdate(appContext)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
   }
 
   fun updateProfileIdentity(name: String, zodiacSign: String, zodiacSymbol: String) {
     assessmentRepository.updateProfileIdentity(name, zodiacSign, zodiacSymbol)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
   }
 
-  fun updateMonthlyGoal(goal: String, reason: String = "") =
+  fun updateMonthlyGoal(goal: String, reason: String = "") {
     assessmentRepository.updateMonthlyGoal(goal, reason)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
+  }
 
   // ==========================================
   // Métodos heredados de AssessmentRepository
   // ==========================================
   fun hasCompletedAssessment(): Boolean = assessmentRepository.hasCompletedAssessment()
   fun hasPreviousAssessment(): Boolean = assessmentRepository.hasPreviousAssessment()
-  fun saveScores(newScores: Map<Int, Int>) = assessmentRepository.saveScores(newScores)
+  fun saveScores(newScores: Map<Int, Int>) {
+    assessmentRepository.saveScores(newScores)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
+  }
   fun loadCurrentScores(): Map<Int, Int>? = assessmentRepository.loadCurrentScores()
   fun loadPreviousScores(): Map<Int, Int>? = assessmentRepository.loadPreviousScores()
   fun getSavedReport(): AssessmentReport? = assessmentRepository.getSavedReport()
   fun resetAssessment() = assessmentRepository.resetAssessment()
 
   fun isProfileCompleted(): Boolean = assessmentRepository.isProfileCompleted()
-  fun saveProfile(profile: UserProfile) = assessmentRepository.saveProfile(profile)
+  fun saveProfile(profile: UserProfile) {
+    assessmentRepository.saveProfile(profile)
+    CloudSyncHelper.syncUserAccountInBackground(appContext)
+  }
   fun loadProfile(): UserProfile = assessmentRepository.loadProfile()
 
   fun toggleSaveMissionForLater(missionId: String): Boolean =
-    assessmentRepository.toggleSaveMissionForLater(missionId)
+    assessmentRepository.toggleSaveMissionForLater(missionId).also {
+      CloudSyncHelper.syncUserAccountInBackground(appContext)
+    }
 }

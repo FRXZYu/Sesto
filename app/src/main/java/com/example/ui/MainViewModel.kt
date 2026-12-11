@@ -1,25 +1,39 @@
 package com.example.ui
 
 import android.app.Application
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.analysis.LifeAnalysisEngine
 import com.example.data.AppPreferences
 import com.example.data.AssessmentRepository
+import com.example.data.CloudSyncGateway
 import com.example.data.CloudSyncHelper
 import com.example.model.AssessmentReport
 import com.example.model.DimensionsProvider
 import com.example.model.ReportFilter
 import com.example.model.UserProfile
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface AppScreenState {
-  data object Login : AppScreenState
+  data class Login(
+    val isRestoring: Boolean = false,
+    val errorMessage: String? = null
+  ) : AppScreenState
+
+  data class EmailAuth(
+    val isRestoring: Boolean = false,
+    val errorMessage: String? = null
+  ) : AppScreenState
 
   data class BirthDateSelection(
     val googleName: String,
@@ -70,10 +84,13 @@ sealed interface AppScreenState {
   ) : AppScreenState
 }
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel @JvmOverloads constructor(
+  application: Application,
+  private val cloudSync: CloudSyncGateway = CloudSyncHelper
+) : AndroidViewModel(application) {
   private val repository = AssessmentRepository(application)
 
-  private val _uiState = MutableStateFlow<AppScreenState>(AppScreenState.Login)
+  private val _uiState = MutableStateFlow<AppScreenState>(AppScreenState.Login())
   val uiState: StateFlow<AppScreenState> = _uiState.asStateFlow()
 
   private val _selectedHomeTab = MutableStateFlow(2)
@@ -99,7 +116,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val previousScores = repository.loadPreviousScores()
 
     if (!hasSignedIn) {
-      _uiState.value = AppScreenState.Login
+      _uiState.value = AppScreenState.Login()
       return
     }
 
@@ -131,26 +148,138 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
     val profile = repository.loadProfile()
     _uiState.value = AppScreenState.Home(userProfile = profile, report = report)
+
+    val app = getApplication<Application>()
+    if (cloudSync.currentUserUid(app) != null) {
+      viewModelScope.launch {
+        cloudSync.syncFullLocalStateToCloud(app)
+      }
+    }
+  }
+
+  fun openEmailAuth() {
+    _uiState.value = AppScreenState.EmailAuth()
+  }
+
+  fun backFromEmailAuth() {
+    _uiState.value = AppScreenState.Login()
   }
 
   fun onContinueWithGoogle() {
-    val currentUser = FirebaseAuth.getInstance().currentUser
-    val displayName = currentUser?.displayName ?: "Kirenia"
-    val email = currentUser?.email ?: "kirenia@example.com"
-    pendingEmail = email
-    pendingPhotoUri = currentUser?.photoUrl?.toString()
+    onAuthenticated(fromEmailAuth = false)
+  }
 
-    repository.saveAccountEmail(email)
-    repository.markSignedIn()
+  fun onContinueWithEmail() {
+    onAuthenticated(fromEmailAuth = true)
+  }
 
-    val nextScreen = AppScreenState.BirthDateSelection(
-      googleName = displayName,
-      googleEmail = email
-    )
-    showLoadingTransition(
-      quote = "Comencemos a trazar tu camino hacia el equilibrio.",
-      nextScreen = nextScreen
-    )
+  private fun onAuthenticated(fromEmailAuth: Boolean) {
+    val app = getApplication<Application>()
+    val uid = cloudSync.currentUserUid(app)
+    val email = cloudSync.currentUserEmail(app) ?: "kirenia@example.com"
+    val emailFallbackName = email.substringBefore("@")
+      .takeIf { it.isNotBlank() }
+      ?.replaceFirstChar { it.uppercase() }
+      ?: "Kirenia"
+    val displayName = cloudSync.currentUserDisplayName(app) ?: emailFallbackName
+    val photoUrl = cloudSync.currentUserPhotoUrl(app)
+
+    if (uid == null) {
+      pendingEmail = email
+      pendingPhotoUri = photoUrl
+      repository.saveAccountEmail(email)
+      repository.markSignedIn()
+
+      val nextScreen = AppScreenState.BirthDateSelection(
+        googleName = displayName,
+        googleEmail = email
+      )
+      showLoadingTransition(
+        quote = "Comencemos a trazar tu camino hacia el equilibrio.",
+        nextScreen = nextScreen
+      )
+      return
+    }
+
+    _uiState.value = if (fromEmailAuth) {
+      AppScreenState.EmailAuth(isRestoring = true, errorMessage = null)
+    } else {
+      AppScreenState.Login(isRestoring = true, errorMessage = null)
+    }
+
+    viewModelScope.launch {
+      val backupResult = cloudSync.fetchFullUserBackup(app, uid)
+      backupResult.fold(
+        onSuccess = { backup ->
+          if (backup != null) {
+            cloudSync.restoreFullBackupToLocal(app, backup)
+            if (email.isNotBlank() && repository.readAppPreferences().accountEmail.isBlank()) {
+              repository.saveAccountEmail(email)
+            }
+            repository.markSignedIn()
+
+            val restoredProfile = repository.loadProfile()
+            val restoredScores = repository.loadCurrentScores()
+            val restoredPrevScores = repository.loadPreviousScores()
+
+            pendingName = restoredProfile.name
+            pendingPhotoUri = restoredProfile.photoUri
+            pendingZodiacSign = restoredProfile.zodiacSign
+            pendingZodiacSymbol = restoredProfile.zodiacSymbol
+            pendingEmail = repository.readAppPreferences().accountEmail.ifBlank { email }
+
+            if (backup.profileCompleted && restoredScores != null && restoredScores.size == 6) {
+              val report = LifeAnalysisEngine.generateReport(restoredScores, restoredPrevScores)
+              _uiState.value = AppScreenState.Home(
+                userProfile = restoredProfile,
+                report = report
+              )
+            } else if (backup.profileCompleted) {
+              _uiState.value = AppScreenState.Questionnaire(
+                currentStep = 0,
+                scores = emptyMap()
+              )
+            } else {
+              _uiState.value = AppScreenState.BirthDateSelection(
+                googleName = restoredProfile.name.ifBlank { displayName },
+                googleEmail = email
+              )
+            }
+          } else {
+            CloudSyncHelper.clearLocalUserData(app)
+            pendingEmail = email
+            pendingName = displayName
+            pendingPhotoUri = photoUrl
+            repository.saveAccountEmail(email)
+            repository.markSignedIn()
+
+            val nextScreen = AppScreenState.BirthDateSelection(
+              googleName = displayName,
+              googleEmail = email
+            )
+            showLoadingTransition(
+              quote = "Comencemos a trazar tu camino hacia el equilibrio.",
+              nextScreen = nextScreen
+            )
+          }
+        },
+        onFailure = { err ->
+          val readable = err.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: "No pudimos verificar tu respaldo en la nube. Intenta de nuevo."
+          _uiState.value = if (fromEmailAuth) {
+            AppScreenState.EmailAuth(
+              isRestoring = false,
+              errorMessage = readable
+            )
+          } else {
+            AppScreenState.Login(
+              isRestoring = false,
+              errorMessage = readable
+            )
+          }
+        }
+      )
+    }
   }
 
   fun onBirthDateSubmitted(day: Int, month: Int, year: Int, zodiacSign: String, zodiacSymbol: String, googleName: String) {
@@ -221,21 +350,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   private fun syncUserDataToCloud() {
+    val app = getApplication<Application>()
+    if (cloudSync.currentUserUid(app) == null) return
     viewModelScope.launch {
-      val currentUser = FirebaseAuth.getInstance().currentUser
-      val uid = currentUser?.uid ?: "test_user_uid"
-      val profile = repository.loadProfile()
-      val currentScores = repository.loadCurrentScores()
-      val previousScores = repository.loadPreviousScores()
-      CloudSyncHelper.saveUserDataToCloud(
-        uid = uid,
-        email = currentUser?.email ?: pendingEmail,
-        profile = profile,
-        currentScores = currentScores,
-        previousScores = previousScores,
-        isProfileCompleted = repository.isProfileCompleted(),
-        isAssessmentCompleted = repository.hasCompletedAssessment()
+      cloudSync.syncFullLocalStateToCloud(app)
+    }
+  }
+
+  fun syncNow(onComplete: (Boolean, String) -> Unit) {
+    val app = getApplication<Application>()
+    if (cloudSync.currentUserUid(app) == null) {
+      onComplete(false, "Inicia sesión con Google para sincronizar con la nube")
+      return
+    }
+    viewModelScope.launch {
+      val result = cloudSync.syncFullLocalStateToCloud(app)
+      result.fold(
+        onSuccess = {
+          onComplete(true, "Copia de seguridad en la nube actualizada")
+        },
+        onFailure = { err ->
+          onComplete(false, err.localizedMessage ?: "No pudimos sincronizar ahora")
+        }
       )
+    }
+  }
+
+  fun signOut(credentialManager: CredentialManager) {
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      withContext(NonCancellable) {
+        runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+        if (runCatching { FirebaseApp.getApps(app).isNotEmpty() }.getOrDefault(false)) {
+          runCatching { FirebaseAuth.getInstance().signOut() }
+        }
+        CloudSyncHelper.clearLocalUserData(app)
+      }
+      pendingName = ""
+      pendingPhotoUri = null
+      pendingZodiacSign = "Aries"
+      pendingZodiacSymbol = "♈"
+      pendingEmail = ""
+      _selectedHomeTab.value = 2
+      _uiState.value = AppScreenState.Login()
     }
   }
 
@@ -392,7 +549,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     if (repository.hasCompletedAssessment()) {
       openSavedReport()
     } else {
-      _uiState.value = AppScreenState.Login
+      _uiState.value = AppScreenState.Login()
     }
   }
 

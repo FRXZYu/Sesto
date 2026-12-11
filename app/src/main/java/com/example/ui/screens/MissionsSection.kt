@@ -421,8 +421,7 @@ internal fun CompactMissionCard(
   onContinue: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val dimension = DimensionsProvider.dimensions.getOrNull(mission.dimensionIndex)
-  val accentColor = dimension?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(mission.dimensionIndex)
   val cardInteraction = rememberBounceInteractionSource()
   val btnInteraction = rememberBounceInteractionSource()
 

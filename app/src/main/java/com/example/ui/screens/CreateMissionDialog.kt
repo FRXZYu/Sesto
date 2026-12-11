@@ -202,7 +202,10 @@ fun CreateMissionDialog(
                   focusedContainerColor = eqColors.surfaceCard,
                   unfocusedContainerColor = eqColors.surfaceCard,
                   focusedTextColor = eqColors.textPrimary,
-                  unfocusedTextColor = eqColors.textPrimary
+                  unfocusedTextColor = eqColors.textPrimary,
+                  focusedLabelColor = eqColors.accentPrimary,
+                  unfocusedLabelColor = eqColors.textSecondary,
+                  cursorColor = eqColors.accentPrimary
                 ),
                 modifier = Modifier
                   .fillMaxWidth()
@@ -246,7 +249,10 @@ fun CreateMissionDialog(
                   focusedContainerColor = eqColors.surfaceCard,
                   unfocusedContainerColor = eqColors.surfaceCard,
                   focusedTextColor = eqColors.textPrimary,
-                  unfocusedTextColor = eqColors.textPrimary
+                  unfocusedTextColor = eqColors.textPrimary,
+                  focusedLabelColor = eqColors.accentPrimary,
+                  unfocusedLabelColor = eqColors.textSecondary,
+                  cursorColor = eqColors.accentPrimary
                 ),
                 modifier = Modifier.fillMaxWidth()
               )
@@ -268,12 +274,13 @@ fun CreateMissionDialog(
               ) {
                 allDimensions.forEach { dim ->
                   val isSelected = selectedDimIndex == dim.index
+                  val dimAccent = eqColors.dimensionColor(dim.index)
                   Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) dim.accentColor.copy(alpha = 0.15f) else eqColors.surfaceCard,
+                    color = if (isSelected) dimAccent.copy(alpha = 0.15f) else eqColors.surfaceCard,
                     border = BorderStroke(
                       width = if (isSelected) 1.5.dp else 1.dp,
-                      color = if (isSelected) dim.accentColor else eqColors.border
+                      color = if (isSelected) dimAccent else eqColors.border
                     ),
                     modifier = Modifier
                       .bouncyClick { selectedDimIndex = dim.index }
@@ -287,7 +294,7 @@ fun CreateMissionDialog(
                         modifier = Modifier
                           .size(8.dp)
                           .clip(CircleShape)
-                          .background(dim.accentColor)
+                          .background(dimAccent)
                       )
                       Spacer(modifier = Modifier.width(6.dp))
                       Text(

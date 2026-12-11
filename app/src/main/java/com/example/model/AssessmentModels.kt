@@ -14,10 +14,10 @@ enum class HexagonViewMode {
 }
 
 enum class ScoreTier(val label: String, val badgeColorHex: Long) {
-  CRITICAL("Espacio para cuidar", 0xFFD97706),
-  DEVELOPING("En construcción", 0xFF0284C7),
-  SOLID("Base estable", 0xFF059669),
-  EXCEPTIONAL("Fortaleza serena", 0xFF4F46E5);
+  CRITICAL("Espacio para cuidar", 0xFFA36A1F),
+  DEVELOPING("En construcción", 0xFF3D627A),
+  SOLID("Base estable", 0xFF2E6F5E),
+  EXCEPTIONAL("Fortaleza serena", 0xFF5E642C);
 
   companion object {
     fun fromScore(score: Int): ScoreTier = when (score) {

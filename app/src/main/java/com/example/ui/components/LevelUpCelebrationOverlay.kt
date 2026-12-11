@@ -55,12 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.HexagonCalculator
 import com.example.model.GamificationStats
 import com.example.model.MissionRewardResult
-import com.example.ui.theme.ColorAutoestima
-import com.example.ui.theme.ColorDescanso
-import com.example.ui.theme.ColorEjercicio
-import com.example.ui.theme.ColorExcelencia
-import com.example.ui.theme.ColorHobbies
-import com.example.ui.theme.ColorRelaciones
 import com.example.ui.theme.equilibrioColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,15 +101,15 @@ fun LevelUpCelebrationOverlay(
 
   val eqColors = MaterialTheme.equilibrioColors
   val accentPrimary = eqColors.accentPrimary
-  val particles = remember(reward.newLevel, accentPrimary) {
+  val particles = remember(reward.newLevel, accentPrimary, eqColors) {
     val palette = listOf(
       accentPrimary,
-      ColorAutoestima,
-      ColorEjercicio,
-      ColorDescanso,
-      ColorRelaciones,
-      ColorHobbies,
-      ColorExcelencia
+      eqColors.dimAutoestima,
+      eqColors.dimEjercicio,
+      eqColors.dimDescanso,
+      eqColors.dimRelaciones,
+      eqColors.dimHobbies,
+      eqColors.dimExcelencia
     )
     List(36) { idx ->
       val seed = (idx * 73 + reward.newLevel * 19) % 100

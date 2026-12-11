@@ -80,7 +80,7 @@ fun DimensionDetailDialog(
             modifier = Modifier
               .size(14.dp)
               .clip(CircleShape)
-              .background(dimension.accentColor)
+              .background(eqColors.dimensionColor(dimension.index))
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
@@ -189,7 +189,7 @@ fun DimensionDetailDialog(
                 Icon(
                   imageVector = Icons.Outlined.Lightbulb,
                   contentDescription = null,
-                  tint = dimension.accentColor,
+                  tint = eqColors.dimensionColor(dimension.index),
                   modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -214,13 +214,14 @@ fun DimensionDetailDialog(
     dismissButton = if (onToggleFocus != null) {
       {
         val focusInteraction = rememberBounceInteractionSource()
+        val dimAccent = eqColors.dimensionColor(dimension.index)
         OutlinedButton(
           onClick = onToggleFocus,
           interactionSource = focusInteraction,
           shape = RoundedCornerShape(14.dp),
-          border = BorderStroke(1.dp, if (isChosenFocus) dimension.accentColor else eqColors.border),
+          border = BorderStroke(1.dp, if (isChosenFocus) dimAccent else eqColors.border),
           colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = if (isChosenFocus) dimension.accentColor else eqColors.textPrimary
+            contentColor = if (isChosenFocus) dimAccent else eqColors.textPrimary
           ),
           modifier = Modifier.bouncyScale(focusInteraction)
         ) {

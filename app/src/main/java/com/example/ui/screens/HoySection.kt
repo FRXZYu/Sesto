@@ -234,7 +234,7 @@ fun HoySection(
       // 2. Frase guía interactiva (sin recargar la pantalla)
       CalmPhraseBanner(
         phrase = currentPhrase,
-        accentColor = priorityDim.accentColor,
+        accentColor = MaterialTheme.equilibrioColors.dimensionColor(priorityDim.index),
         refreshSpinCount = phraseRefreshCount,
         onNextPhrase = {
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -758,8 +758,7 @@ private fun DailyActionCard(
   onQuickRate: (HelpfulnessRating) -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val dim = DimensionsProvider.dimensions.getOrNull(mission.dimensionIndex)
-  val accentColor = dim?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(mission.dimensionIndex)
   val isOffDayHabit = mission.isHabit && !mission.isHabitScheduledToday && !isCompleted
 
   val cardInteraction = rememberBounceInteractionSource()
@@ -1088,8 +1087,7 @@ private fun HoySpotlightDeckCard(
   onQuickRate: (HelpfulnessRating) -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val dim = DimensionsProvider.dimensions.getOrNull(mission.dimensionIndex)
-  val accentColor = dim?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(mission.dimensionIndex)
   val isOffDayHabit = mission.isHabit && !mission.isHabitScheduledToday && !isCompletedToday
   val cardInteraction = rememberBounceInteractionSource()
   val btnInteraction = rememberBounceInteractionSource()
@@ -1487,8 +1485,7 @@ private fun AcceptedWeeklyChallengeHoyCard(
   onQuickRate: (HelpfulnessRating) -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val dim = DimensionsProvider.dimensions.getOrNull(challenge.dimensionIndex)
-  val accentColor = dim?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(challenge.dimensionIndex)
   val cardInteraction = rememberBounceInteractionSource()
   val completeInteraction = rememberBounceInteractionSource()
   val detailInteraction = rememberBounceInteractionSource()

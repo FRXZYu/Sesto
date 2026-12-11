@@ -1,8 +1,10 @@
 package com.example
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,8 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.data.AppThemeMode
@@ -23,6 +29,7 @@ import com.example.data.BalanceRepository
 import com.example.ui.AppScreenState
 import com.example.ui.MainViewModel
 import com.example.ui.screens.BirthDateScreen
+import com.example.ui.screens.EmailAuthScreen
 import com.example.ui.screens.LoadingScreen
 import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.MainHomeScreen
@@ -55,6 +62,18 @@ class MainActivity : ComponentActivity() {
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+      }
+      DisposableEffect(useDarkTheme) {
+        val barStyle = if (useDarkTheme) {
+          SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+          SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+          statusBarStyle = barStyle,
+          navigationBarStyle = barStyle
+        )
+        onDispose {}
       }
       MyApplicationTheme(darkTheme = useDarkTheme) {
         Surface(
@@ -97,6 +116,8 @@ class MainActivity : ComponentActivity() {
 fun EquilibrioApp(viewModel: MainViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val selectedHomeTab by viewModel.selectedHomeTab.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val credentialManager = remember(context) { CredentialManager.create(context) }
 
   Crossfade(
     targetState = uiState,
@@ -108,7 +129,24 @@ fun EquilibrioApp(viewModel: MainViewModel) {
         LoginScreen(
           onContinueWithGoogle = {
             viewModel.onContinueWithGoogle()
-          }
+          },
+          onOpenEmailSignIn = {
+            viewModel.openEmailAuth()
+          },
+          isExternalLoading = state.isRestoring,
+          externalError = state.errorMessage
+        )
+      }
+
+      is AppScreenState.EmailAuth -> {
+        BackHandler(enabled = !state.isRestoring) {
+          viewModel.backFromEmailAuth()
+        }
+        EmailAuthScreen(
+          onBack = { viewModel.backFromEmailAuth() },
+          onAuthSuccess = { viewModel.onContinueWithEmail() },
+          isExternalLoading = state.isRestoring,
+          externalError = state.errorMessage
         )
       }
 
@@ -253,6 +291,12 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           },
           onUpdateProfileIdentity = { name, zodiacSign, zodiacSymbol ->
             viewModel.onUpdateProfileIdentity(name, zodiacSign, zodiacSymbol)
+          },
+          onSyncNow = { onComplete ->
+            viewModel.syncNow(onComplete)
+          },
+          onSignOut = {
+            viewModel.signOut(credentialManager)
           }
         )
       }

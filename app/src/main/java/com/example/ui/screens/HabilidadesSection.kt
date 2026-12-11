@@ -390,8 +390,9 @@ private fun SkillDimensionCard(
     animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
     label = "skill_progress_${dimension.index}"
   )
+  val dimAccent = eqColors.dimensionColor(dimension.index)
   val borderColor by animateColorAsState(
-    targetValue = if (isExpanded) dimension.accentColor else eqColors.border,
+    targetValue = if (isExpanded) dimAccent else eqColors.border,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
     label = "skill_border_${dimension.index}"
   )
@@ -430,13 +431,13 @@ private fun SkillDimensionCard(
                 modifier = Modifier
                   .size(40.dp)
                   .clip(CircleShape)
-                  .background(dimension.accentColor.copy(alpha = 0.14f)),
+                  .background(dimAccent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
               ) {
                 Icon(
                   imageVector = dimension.icon,
                   contentDescription = null,
-                  tint = dimension.accentColor,
+                  tint = dimAccent,
                   modifier = Modifier.size(20.dp)
                 )
               }
@@ -512,7 +513,7 @@ private fun SkillDimensionCard(
                   .fillMaxWidth(progress)
                   .height(6.dp)
                   .clip(RoundedCornerShape(3.dp))
-                  .background(dimension.accentColor)
+                  .background(dimAccent)
               )
             }
             Spacer(modifier = Modifier.width(10.dp))
@@ -542,7 +543,7 @@ private fun SkillDimensionCard(
           missions.forEach { mission ->
             SkillMissionRow(
               mission = mission,
-              accentColor = dimension.accentColor,
+              accentColor = dimAccent,
               onDetails = { onLaunchMission(mission) }
             )
           }

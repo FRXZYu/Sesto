@@ -69,7 +69,7 @@ fun ReflectionDiaryEntryCard(
   val haptic = LocalHapticFeedback.current
   val interaction = rememberBounceInteractionSource()
   val dim = DimensionsProvider.dimensions.getOrNull(record.dimensionIndex)
-  val accentColor = dim?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(record.dimensionIndex)
   val readableDate = remember(record.date) { formatReadableReflectionDate(record.date) }
   val title = mission?.title ?: (dim?.title?.let { "Acción de $it" } ?: "Acción de equilibrio")
 

@@ -99,8 +99,7 @@ fun MissionDetailModal(
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val haptic = LocalHapticFeedback.current
-  val dimension = DimensionsProvider.dimensions.getOrNull(mission.dimensionIndex)
-  val accentColor = dimension?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(mission.dimensionIndex)
 
   var isCompletedNow by remember(mission.id, mission.isCompleted) { mutableStateOf(mission.isCompleted) }
   var selectedRating by remember(mission.id, mission.helpfulRating) { mutableStateOf(mission.helpfulRating) }
@@ -570,7 +569,10 @@ fun MissionDetailModal(
                       focusedContainerColor = eqColors.surfaceVariant,
                       unfocusedContainerColor = eqColors.surfaceVariant,
                       focusedTextColor = eqColors.textPrimary,
-                      unfocusedTextColor = eqColors.textPrimary
+                      unfocusedTextColor = eqColors.textPrimary,
+                      focusedLabelColor = eqColors.accentPrimary,
+                      unfocusedLabelColor = eqColors.textSecondary,
+                      cursorColor = eqColors.accentPrimary
                     ),
                     modifier = Modifier
                       .fillMaxWidth()

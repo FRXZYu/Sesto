@@ -1,56 +1,624 @@
 package com.example.data
 
+import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
+import com.example.R
+import com.example.data.db.AppDatabase
+import com.example.data.db.CompletionEntity
+import com.example.data.db.DailyPlanEntity
+import com.example.data.db.MissionEntity
+import com.example.data.db.StreakFreezeEntity
 import com.example.model.UserProfile
+import com.example.notifications.NotificationScheduler
+import com.example.widget.EquilibrioWidgetUpdater
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import org.json.JSONArray
+import org.json.JSONObject
 
-object CloudSyncHelper {
-  private val db by lazy { FirebaseFirestore.getInstance() }
+enum class OperationType(val value: String) {
+  CREATE("create"),
+  UPDATE("update"),
+  DELETE("delete"),
+  LIST("list"),
+  GET("get"),
+  WRITE("write")
+}
 
-  suspend fun checkExistingUserInCloud(uid: String): Map<String, Any>? {
-    return try {
-      val doc = db.collection("users").document(uid).get().await()
-      if (doc.exists()) {
-        doc.data
-      } else {
-        null
+data class CloudUserBackup(
+  val userData: Map<String, Any>,
+  val customMissions: List<MissionEntity>,
+  val completions: List<CompletionEntity>,
+  val streakFreezes: List<StreakFreezeEntity>,
+  val dailyPlans: List<DailyPlanEntity>
+) {
+  val profileCompleted: Boolean
+    get() = (userData["profileCompleted"] as? Boolean)
+      ?: (userData["isProfileCompleted"] as? Boolean)
+      ?: ((userData["name"] as? String)?.isNotBlank() == true)
+
+  val hasCompletedScores: Boolean
+    get() {
+      val currentMap = userData["currentScores"] as? Map<*, *>
+      return currentMap != null && currentMap.size == 6
+    }
+}
+
+interface CloudSyncGateway {
+  fun currentUserUid(context: Context): String?
+  fun currentUserDisplayName(context: Context): String?
+  fun currentUserEmail(context: Context): String?
+  fun currentUserPhotoUrl(context: Context): String?
+  suspend fun fetchFullUserBackup(context: Context, uid: String): Result<CloudUserBackup?>
+  suspend fun restoreFullBackupToLocal(context: Context, backup: CloudUserBackup)
+  suspend fun syncFullLocalStateToCloud(context: Context): Result<Unit>
+}
+
+object CloudSyncHelper : CloudSyncGateway {
+  private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  private fun isFirebaseReady(context: Context): Boolean {
+    return runCatching { FirebaseApp.getApps(context.applicationContext).isNotEmpty() }
+      .getOrDefault(false)
+  }
+
+  private fun getAuthOrNull(context: Context): FirebaseAuth? {
+    if (!isFirebaseReady(context)) return null
+    return runCatching { FirebaseAuth.getInstance() }.getOrNull()
+  }
+
+  private fun getDbOrNull(context: Context): FirebaseFirestore? {
+    if (!isFirebaseReady(context)) return null
+    return runCatching {
+      val dbId = context.applicationContext.getString(R.string.firestore_database_id)
+      FirebaseFirestore.getInstance(dbId)
+    }.getOrNull()
+  }
+
+  fun safeDocId(raw: String): String {
+    return raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120).ifEmpty { "doc" }
+  }
+
+  fun handleFirestoreError(
+    context: Context,
+    exception: Throwable,
+    operationType: OperationType,
+    path: String?
+  ): String {
+    val causes = generateSequence(exception) { it.cause }
+    val rootError = causes.firstOrNull { it is FirebaseFirestoreException }
+      ?: causes.firstOrNull { it !is CancellationException }
+      ?: exception
+
+    val currentUser = getAuthOrNull(context)?.currentUser
+    val providerInfoList = currentUser?.providerData?.map { provider ->
+      JSONObject().apply {
+        put("providerId", provider.providerId)
+        put("email", provider.email)
       }
+    } ?: emptyList()
+
+    val authInfoJson = JSONObject().apply {
+      put("userId", currentUser?.uid)
+      put("email", currentUser?.email)
+      put("emailVerified", currentUser?.isEmailVerified)
+      put("tenantId", currentUser?.tenantId)
+      put("providerInfo", JSONArray(providerInfoList))
+    }
+
+    val errorInfoJson = JSONObject().apply {
+      put("error", rootError.message ?: rootError.toString())
+      put("operationType", operationType.value)
+      put("path", path)
+      put("authInfo", authInfoJson)
+    }
+
+    val jsonString = errorInfoJson.toString()
+    Log.e("FirestoreError", "Firestore Error: $jsonString")
+    return jsonString
+  }
+
+  override fun currentUserUid(context: Context): String? =
+    getAuthOrNull(context)?.currentUser?.uid?.takeIf { it.isNotBlank() }
+
+  override fun currentUserDisplayName(context: Context): String? =
+    getAuthOrNull(context)?.currentUser?.displayName?.takeIf { it.isNotBlank() }
+
+  override fun currentUserEmail(context: Context): String? =
+    getAuthOrNull(context)?.currentUser?.email?.takeIf { it.isNotBlank() }
+
+  override fun currentUserPhotoUrl(context: Context): String? =
+    getAuthOrNull(context)?.currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+
+  override suspend fun fetchFullUserBackup(context: Context, uid: String): Result<CloudUserBackup?> {
+    val db = getDbOrNull(context)
+      ?: return Result.failure(IllegalStateException("Firestore no está inicializado"))
+    val userPath = "users/$uid"
+    return try {
+      val userRef = db.collection("users").document(uid)
+      val userDoc = userRef.get().await()
+      if (!userDoc.exists() || userDoc.data == null) {
+        return Result.success(null)
+      }
+
+      val (missions, completions, freezes, plans) = coroutineScope {
+        val missionsDeferred = async {
+          runCatching {
+            userRef.collection("customMissions").get().await().documents.mapNotNull { doc ->
+              val d = doc.data ?: return@mapNotNull null
+              MissionEntity(
+                id = (d["missionId"] as? String)?.ifBlank { doc.id } ?: doc.id,
+                dimensionIndex = ((d["dimensionIndex"] as? Number)?.toInt() ?: 0).coerceIn(0, 5),
+                title = (d["title"] as? String).orEmpty().ifBlank { "Acción" },
+                description = (d["description"] as? String).orEmpty(),
+                benefit = (d["benefit"] as? String).orEmpty(),
+                durationLabel = (d["durationLabel"] as? String).orEmpty().ifBlank { "10 min" },
+                durationMinutes = ((d["durationMinutes"] as? Number)?.toInt() ?: 10).coerceIn(1, 600),
+                frequency = (d["frequency"] as? String).orEmpty().ifBlank { "Diariamente" },
+                isHabit = (d["habit"] as? Boolean) ?: (d["isHabit"] as? Boolean) ?: false,
+                expReward = ((d["expReward"] as? Number)?.toInt() ?: 30).coerceIn(0, 500),
+                difficulty = (d["difficulty"] as? String).orEmpty().ifBlank { "Media" },
+                habitDays = (d["habitDays"] as? String).orEmpty(),
+                habitEndRule = (d["habitEndRule"] as? String).orEmpty().ifBlank { "Nunca" },
+                createdAtMillis = (d["createdAtMillis"] as? Number)?.toLong() ?: 0L
+              )
+            }
+          }.onFailure { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(context, err, OperationType.LIST, "$userPath/customMissions")
+          }.getOrDefault(emptyList())
+        }
+
+        val completionsDeferred = async {
+          runCatching {
+            userRef.collection("completions").get().await().documents.mapNotNull { doc ->
+              val d = doc.data ?: return@mapNotNull null
+              val missionId = (d["missionId"] as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+              val date = (d["date"] as? String)?.takeIf { it.length == 10 } ?: return@mapNotNull null
+              CompletionEntity(
+                missionId = missionId,
+                dimensionIndex = ((d["dimensionIndex"] as? Number)?.toInt() ?: 0).coerceIn(0, 5),
+                date = date,
+                helpfulRating = d["helpfulRating"] as? String,
+                reflectionNote = (d["reflectionNote"] as? String).orEmpty(),
+                completedAtMillis = (d["completedAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                expAwarded = ((d["expAwarded"] as? Number)?.toInt() ?: 20).coerceIn(0, 500),
+                countsTowardDailyCap = d["countsTowardDailyCap"] as? Boolean ?: true
+              )
+            }
+          }.onFailure { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(context, err, OperationType.LIST, "$userPath/completions")
+          }.getOrDefault(emptyList())
+        }
+
+        val freezesDeferred = async {
+          runCatching {
+            userRef.collection("streakFreezes").get().await().documents.mapNotNull { doc ->
+              val d = doc.data ?: return@mapNotNull null
+              val date = (d["date"] as? String)?.takeIf { it.length == 10 } ?: doc.id
+              StreakFreezeEntity(
+                date = date,
+                expSpent = ((d["expSpent"] as? Number)?.toInt() ?: 100).coerceIn(0, 1000),
+                createdAtMillis = (d["createdAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
+              )
+            }
+          }.onFailure { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(context, err, OperationType.LIST, "$userPath/streakFreezes")
+          }.getOrDefault(emptyList())
+        }
+
+        val plansDeferred = async {
+          runCatching {
+            userRef.collection("dailyPlans").get().await().documents.mapNotNull { doc ->
+              val d = doc.data ?: return@mapNotNull null
+              val date = (d["date"] as? String)?.takeIf { it.length == 10 } ?: return@mapNotNull null
+              val missionId = (d["missionId"] as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+              DailyPlanEntity(
+                date = date,
+                slotIndex = ((d["slotIndex"] as? Number)?.toInt() ?: 0).coerceIn(0, 10),
+                missionId = missionId,
+                dimensionIndex = ((d["dimensionIndex"] as? Number)?.toInt() ?: 0).coerceIn(0, 5),
+                wasSwapped = d["wasSwapped"] as? Boolean ?: false
+              )
+            }
+          }.onFailure { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(context, err, OperationType.LIST, "$userPath/dailyPlans")
+          }.getOrDefault(emptyList())
+        }
+
+        Quadruple(
+          missionsDeferred.await(),
+          completionsDeferred.await(),
+          freezesDeferred.await(),
+          plansDeferred.await()
+        )
+      }
+
+      Result.success(
+        CloudUserBackup(
+          userData = userDoc.data!!,
+          customMissions = missions,
+          completions = completions,
+          streakFreezes = freezes,
+          dailyPlans = plans
+        )
+      )
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
-      Log.e("CloudSync", "Error checking user in cloud", e)
-      null
+      handleFirestoreError(context, e, OperationType.GET, userPath)
+      Result.failure(e)
     }
   }
 
-  suspend fun saveUserDataToCloud(
-    uid: String,
-    email: String,
-    profile: UserProfile,
-    currentScores: Map<Int, Int>?,
-    previousScores: Map<Int, Int>?,
-    isProfileCompleted: Boolean,
-    isAssessmentCompleted: Boolean
-  ) {
-    try {
-      val data = mapOf(
-        "uid" to uid,
+  override suspend fun restoreFullBackupToLocal(context: Context, backup: CloudUserBackup) {
+    val appContext = context.applicationContext
+    val assessmentRepo = AssessmentRepository(appContext)
+    val db = AppDatabase.getInstance(appContext)
+
+    assessmentRepo.resetAssessment()
+    assessmentRepo.restoreUserDataFromCloud(backup.userData)
+
+    db.withTransaction {
+      db.missionDao().deleteAllCustomMissions()
+      db.completionDao().deleteAllCompletions()
+      db.streakFreezeDao().deleteAllFreezes()
+      db.dailyPlanDao().deleteAllPlans()
+
+      if (backup.customMissions.isNotEmpty()) {
+        db.missionDao().insertCustomMissions(backup.customMissions)
+      }
+      if (backup.completions.isNotEmpty()) {
+        db.completionDao().insertCompletions(backup.completions)
+      }
+      if (backup.streakFreezes.isNotEmpty()) {
+        db.streakFreezeDao().insertFreezes(backup.streakFreezes)
+      }
+      if (backup.dailyPlans.isNotEmpty()) {
+        db.dailyPlanDao().insertPlanEntries(backup.dailyPlans)
+      }
+    }
+
+    runCatching {
+      NotificationScheduler.syncSchedules(appContext, assessmentRepo.readNotificationPreferences())
+      EquilibrioWidgetUpdater.requestUpdate(appContext)
+    }
+  }
+
+  suspend fun clearLocalUserData(context: Context) {
+    val appContext = context.applicationContext
+    AssessmentRepository(appContext).resetAssessment()
+    val db = AppDatabase.getInstance(appContext)
+    db.withTransaction {
+      db.missionDao().deleteAllCustomMissions()
+      db.completionDao().deleteAllCompletions()
+      db.streakFreezeDao().deleteAllFreezes()
+      db.dailyPlanDao().deleteAllPlans()
+    }
+    runCatching { EquilibrioWidgetUpdater.requestUpdate(appContext) }
+  }
+
+  fun syncUserAccountInBackground(context: Context) {
+    val appContext = context.applicationContext
+    if (currentUserUid(appContext) == null) return
+    backgroundScope.launch {
+      syncUserAccountDocument(appContext)
+    }
+  }
+
+  override suspend fun syncFullLocalStateToCloud(context: Context): Result<Unit> {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext)
+      ?: return Result.failure(IllegalStateException("Usuario no autenticado"))
+    val db = getDbOrNull(appContext)
+      ?: return Result.failure(IllegalStateException("Firestore no está inicializado"))
+
+    val accountResult = syncUserAccountDocument(appContext)
+    if (accountResult.isFailure) return accountResult
+
+    val roomDb = AppDatabase.getInstance(appContext)
+    return try {
+      val missions = roomDb.missionDao().getAllCustomMissionsOnce()
+      missions.forEach { upsertCustomMission(appContext, uid, db, it) }
+
+      val completions = roomDb.completionDao().getAllCompletionsOnce()
+      completions.forEach { upsertCompletion(appContext, uid, db, it) }
+
+      val freezes = roomDb.streakFreezeDao().getAllFreezesOnce()
+      freezes.forEach { upsertStreakFreeze(appContext, uid, db, it) }
+
+      val plans = roomDb.dailyPlanDao().getAllPlansOnce()
+      plans.forEach { upsertDailyPlanEntry(appContext, uid, db, it) }
+
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(appContext, e, OperationType.WRITE, "users/$uid")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun syncUserAccountDocument(context: Context): Result<Unit> {
+    val appContext = context.applicationContext
+    val auth = getAuthOrNull(appContext)
+    val user = auth?.currentUser
+      ?: return Result.failure(IllegalStateException("Usuario no autenticado"))
+    val db = getDbOrNull(appContext)
+      ?: return Result.failure(IllegalStateException("Firestore no está inicializado"))
+
+    val uid = user.uid
+    val docPath = "users/$uid"
+    return try {
+      val repo = AssessmentRepository(appContext)
+      val profile = repo.loadProfile()
+      val appPrefs = repo.readAppPreferences()
+      val notifPrefs = repo.readNotificationPreferences()
+      val currentScores = repo.loadCurrentScores()
+      val previousScores = repo.loadPreviousScores()
+      val savedIds = repo.savedMissionIdsFlow.value.toList().take(200)
+      val weeklyId = repo.getAcceptedWeeklyChallengeId()?.takeIf { it.isNotBlank() }?.take(128)
+      val email = appPrefs.accountEmail.ifBlank { user.email.orEmpty() }.take(200)
+      val safeName = profile.name.trim().ifBlank { user.displayName?.trim() ?: "Equilibrio" }.take(100)
+      val safePhoto = profile.photoUri?.takeIf { it.isNotBlank() }?.take(1000)
+
+      val mutableFields = mutableMapOf<String, Any?>(
         "email" to email,
-        "name" to profile.name,
-        "photoUri" to profile.photoUri,
-        "zodiacSign" to profile.zodiacSign,
-        "zodiacSymbol" to profile.zodiacSymbol,
-        "monthlyGoal" to profile.monthlyGoal,
-        "chosenFocusDimensions" to profile.chosenFocusDimensions.toList(),
+        "name" to safeName,
+        "photoUri" to safePhoto,
+        "zodiacSign" to profile.zodiacSign.ifBlank { "Aries" }.take(40),
+        "zodiacSymbol" to profile.zodiacSymbol.ifBlank { "♈" }.take(10),
+        "monthlyGoal" to profile.monthlyGoal.ifBlank { "Cuidarme con pasos pequeños y realistas" }.take(400),
+        "chosenFocusDimensions" to profile.chosenFocusDimensions.filter { it in 0..5 }.sorted().take(6),
         "currentScores" to currentScores?.mapKeys { it.key.toString() },
         "previousScores" to previousScores?.mapKeys { it.key.toString() },
-        "isProfileCompleted" to isProfileCompleted,
-        "isAssessmentCompleted" to isAssessmentCompleted,
-        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-      )
-      db.collection("users").document(uid).set(data).await()
-      Log.d("CloudSync", "User data successfully saved to Firestore")
+        "profileCompleted" to repo.isProfileCompleted(),
+        "assessmentCompleted" to repo.hasCompletedAssessment(),
+        "savedMissionIds" to savedIds,
+        "acceptedWeeklyChallengeId" to weeklyId,
+        "themeMode" to appPrefs.themeMode.name,
+        "firstDayOfWeek" to appPrefs.firstDayOfWeek.name,
+        "dailyGoalCount" to appPrefs.dailyGoalCount.coerceIn(1, 6),
+        "confirmHabitCompletion" to appPrefs.confirmHabitCompletion,
+        "lastGoalChangeReason" to appPrefs.lastGoalChangeReason.take(400),
+        "dailyReminderEnabled" to notifPrefs.dailyReminderEnabled,
+        "dailyReminderHour" to notifPrefs.dailyReminderHour.coerceIn(0, 23),
+        "dailyReminderMinute" to notifPrefs.dailyReminderMinute.coerceIn(0, 59),
+        "streakGuardianEnabled" to notifPrefs.streakGuardianEnabled,
+        "updatedAt" to FieldValue.serverTimestamp()
+      ).filterValues { it != null }.mapValues { it.value!! }
+
+      val docRef = db.collection("users").document(uid)
+      val existingSnapshot = docRef.get().await()
+      if (!existingSnapshot.exists()) {
+        val createPayload = mutableFields.toMutableMap()
+        createPayload["uid"] = uid
+        createPayload["createdAt"] = FieldValue.serverTimestamp()
+        docRef.set(createPayload).await()
+      } else {
+        // Preserve createdAt & uid; ensure full schema if upgrading from legacy partial doc
+        val existingCreatedAt = existingSnapshot.getTimestamp("createdAt")
+        if (existingCreatedAt == null) {
+          val createOrReplace = mutableFields.toMutableMap()
+          createOrReplace["uid"] = uid
+          createOrReplace["createdAt"] = FieldValue.serverTimestamp()
+          docRef.set(createOrReplace).await()
+        } else {
+          docRef.update(mutableFields).await()
+        }
+      }
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
-      Log.e("CloudSync", "Error saving user data to cloud", e)
+      handleFirestoreError(appContext, e, OperationType.WRITE, docPath)
+      Result.failure(e)
     }
   }
+
+  fun syncCustomMissionInBackground(context: Context, mission: MissionEntity) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      upsertCustomMission(appContext, uid, db, mission)
+    }
+  }
+
+  fun deleteCustomMissionInBackground(context: Context, missionId: String) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      val docId = safeDocId(missionId)
+      val path = "users/$uid/customMissions/$docId"
+      try {
+        db.collection("users").document(uid).collection("customMissions").document(docId).delete().await()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        handleFirestoreError(appContext, e, OperationType.DELETE, path)
+      }
+    }
+  }
+
+  fun syncCompletionInBackground(context: Context, completion: CompletionEntity) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      upsertCompletion(appContext, uid, db, completion)
+    }
+  }
+
+  fun deleteCompletionInBackground(context: Context, missionId: String, date: String) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      val docId = safeDocId("${missionId}_$date")
+      val path = "users/$uid/completions/$docId"
+      try {
+        db.collection("users").document(uid).collection("completions").document(docId).delete().await()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        handleFirestoreError(appContext, e, OperationType.DELETE, path)
+      }
+    }
+  }
+
+  fun syncStreakFreezeInBackground(context: Context, freeze: StreakFreezeEntity) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      upsertStreakFreeze(appContext, uid, db, freeze)
+    }
+  }
+
+  fun syncDailyPlanInBackground(context: Context, entries: List<DailyPlanEntity>) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      entries.forEach { upsertDailyPlanEntry(appContext, uid, db, it) }
+    }
+  }
+
+  private suspend fun upsertCustomMission(
+    context: Context,
+    uid: String,
+    db: FirebaseFirestore,
+    mission: MissionEntity
+  ) {
+    val docId = safeDocId(mission.id)
+    val path = "users/$uid/customMissions/$docId"
+    try {
+      val payload = mapOf(
+        "userId" to uid,
+        "missionId" to mission.id.take(128),
+        "dimensionIndex" to mission.dimensionIndex.coerceIn(0, 5),
+        "title" to mission.title.ifBlank { "Acción" }.take(120),
+        "description" to mission.description.take(600),
+        "benefit" to mission.benefit.take(300),
+        "durationLabel" to mission.durationLabel.ifBlank { "10 min" }.take(40),
+        "durationMinutes" to mission.durationMinutes.coerceIn(1, 600),
+        "frequency" to mission.frequency.ifBlank { "Diariamente" }.take(40),
+        "habit" to mission.isHabit,
+        "expReward" to mission.expReward.coerceIn(0, 500),
+        "difficulty" to mission.difficulty.ifBlank { "Media" }.take(40),
+        "habitDays" to mission.habitDays.take(100),
+        "habitEndRule" to mission.habitEndRule.take(80),
+        "createdAtMillis" to mission.createdAtMillis.coerceAtLeast(0L),
+        "updatedAt" to FieldValue.serverTimestamp()
+      )
+      db.collection("users").document(uid).collection("customMissions").document(docId).set(payload).await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(context, e, OperationType.WRITE, path)
+    }
+  }
+
+  private suspend fun upsertCompletion(
+    context: Context,
+    uid: String,
+    db: FirebaseFirestore,
+    completion: CompletionEntity
+  ) {
+    val docId = safeDocId("${completion.missionId}_${completion.date}")
+    val path = "users/$uid/completions/$docId"
+    try {
+      val payload = mutableMapOf<String, Any?>(
+        "userId" to uid,
+        "missionId" to completion.missionId.take(128),
+        "dimensionIndex" to completion.dimensionIndex.coerceIn(0, 5),
+        "date" to completion.date.take(10),
+        "helpfulRating" to completion.helpfulRating?.take(30),
+        "reflectionNote" to completion.reflectionNote.take(1000),
+        "completedAtMillis" to completion.completedAtMillis.coerceAtLeast(0L),
+        "expAwarded" to completion.expAwarded.coerceIn(0, 500),
+        "countsTowardDailyCap" to completion.countsTowardDailyCap,
+        "updatedAt" to FieldValue.serverTimestamp()
+      ).filterValues { it != null }.mapValues { it.value!! }
+      db.collection("users").document(uid).collection("completions").document(docId).set(payload).await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(context, e, OperationType.WRITE, path)
+    }
+  }
+
+  private suspend fun upsertStreakFreeze(
+    context: Context,
+    uid: String,
+    db: FirebaseFirestore,
+    freeze: StreakFreezeEntity
+  ) {
+    val docId = safeDocId(freeze.date)
+    val path = "users/$uid/streakFreezes/$docId"
+    try {
+      val payload = mapOf(
+        "userId" to uid,
+        "date" to freeze.date.take(10),
+        "expSpent" to freeze.expSpent.coerceIn(0, 1000),
+        "createdAtMillis" to freeze.createdAtMillis.coerceAtLeast(0L),
+        "updatedAt" to FieldValue.serverTimestamp()
+      )
+      db.collection("users").document(uid).collection("streakFreezes").document(docId).set(payload).await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(context, e, OperationType.WRITE, path)
+    }
+  }
+
+  private suspend fun upsertDailyPlanEntry(
+    context: Context,
+    uid: String,
+    db: FirebaseFirestore,
+    entry: DailyPlanEntity
+  ) {
+    val docId = safeDocId("${entry.date}_${entry.slotIndex}")
+    val path = "users/$uid/dailyPlans/$docId"
+    try {
+      val payload = mapOf(
+        "userId" to uid,
+        "date" to entry.date.take(10),
+        "slotIndex" to entry.slotIndex.coerceIn(0, 10),
+        "missionId" to entry.missionId.take(128),
+        "dimensionIndex" to entry.dimensionIndex.coerceIn(0, 5),
+        "wasSwapped" to entry.wasSwapped,
+        "updatedAt" to FieldValue.serverTimestamp()
+      )
+      db.collection("users").document(uid).collection("dailyPlans").document(docId).set(payload).await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(context, e, OperationType.WRITE, path)
+    }
+  }
+
+  private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
+  )
 }

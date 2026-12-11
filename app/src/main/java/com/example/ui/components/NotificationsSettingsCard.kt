@@ -220,7 +220,11 @@ fun NotificationsSettingsCard(
           },
           colors = SwitchDefaults.colors(
             checkedThumbColor = eqColors.onAccentPrimary,
-            checkedTrackColor = eqColors.accentPrimary
+            checkedTrackColor = eqColors.accentPrimary,
+            checkedBorderColor = eqColors.accentPrimary,
+            uncheckedThumbColor = eqColors.textSecondary,
+            uncheckedTrackColor = eqColors.surfaceVariant,
+            uncheckedBorderColor = eqColors.border
           ),
           modifier = Modifier.testTag("switch_daily_reminder")
         )
@@ -308,7 +312,11 @@ fun NotificationsSettingsCard(
           },
           colors = SwitchDefaults.colors(
             checkedThumbColor = eqColors.onAccentPrimary,
-            checkedTrackColor = eqColors.accentPrimary
+            checkedTrackColor = eqColors.accentPrimary,
+            checkedBorderColor = eqColors.accentPrimary,
+            uncheckedThumbColor = eqColors.textSecondary,
+            uncheckedTrackColor = eqColors.surfaceVariant,
+            uncheckedBorderColor = eqColors.border
           ),
           modifier = Modifier.testTag("switch_streak_guardian")
         )
@@ -525,10 +533,20 @@ private fun ReminderTimePickerDialog(
         TimePicker(
           state = timeState,
           colors = TimePickerDefaults.colors(
+            containerColor = eqColors.canvasBackground,
             clockDialColor = eqColors.surfaceVariant,
+            clockDialSelectedContentColor = eqColors.onAccentPrimary,
+            clockDialUnselectedContentColor = eqColors.textPrimary,
             selectorColor = eqColors.accentPrimary,
+            periodSelectorBorderColor = eqColors.border,
+            periodSelectorSelectedContainerColor = eqColors.accentPrimary,
+            periodSelectorUnselectedContainerColor = eqColors.surfaceCard,
+            periodSelectorSelectedContentColor = eqColors.onAccentPrimary,
+            periodSelectorUnselectedContentColor = eqColors.textSecondary,
             timeSelectorSelectedContainerColor = eqColors.accentPrimary,
-            timeSelectorSelectedContentColor = eqColors.onAccentPrimary
+            timeSelectorUnselectedContainerColor = eqColors.surfaceVariant,
+            timeSelectorSelectedContentColor = eqColors.onAccentPrimary,
+            timeSelectorUnselectedContentColor = eqColors.textPrimary
           )
         )
       }

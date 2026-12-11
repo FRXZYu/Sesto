@@ -118,6 +118,8 @@ fun MainHomeScreen(
   onSelectTab: ((Int) -> Unit)? = null,
   onUpdateGoalWithReason: (String, String) -> Unit = { goal, _ -> onUpdateGoal(goal) },
   onUpdateProfileIdentity: (String, String, String) -> Unit = { _, _, _ -> },
+  onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
+  onSignOut: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   var fallbackTab by remember { mutableIntStateOf(selectedTab) } // 0: Misiones, 1: Habilidades, 2: Hoy, 3: Plan, 4: Logros
@@ -862,7 +864,9 @@ fun MainHomeScreen(
         },
         onShowFeedback = { message ->
           transientToastMessage = message
-        }
+        },
+        onSyncNow = onSyncNow,
+        onSignOut = onSignOut
       )
     }
 
@@ -1150,7 +1154,16 @@ fun MainHomeScreen(
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
               focusedBorderColor = eqColors.accentPrimary,
-              unfocusedBorderColor = eqColors.border
+              unfocusedBorderColor = eqColors.border,
+              focusedContainerColor = eqColors.surfaceCard,
+              unfocusedContainerColor = eqColors.surfaceCard,
+              focusedTextColor = eqColors.textPrimary,
+              unfocusedTextColor = eqColors.textPrimary,
+              focusedLabelColor = eqColors.accentPrimary,
+              unfocusedLabelColor = eqColors.textSecondary,
+              focusedPlaceholderColor = eqColors.textTertiary,
+              unfocusedPlaceholderColor = eqColors.textTertiary,
+              cursorColor = eqColors.accentPrimary
             ),
             modifier = Modifier
               .fillMaxWidth()
@@ -1166,7 +1179,16 @@ fun MainHomeScreen(
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
               focusedBorderColor = eqColors.accentPrimary,
-              unfocusedBorderColor = eqColors.border
+              unfocusedBorderColor = eqColors.border,
+              focusedContainerColor = eqColors.surfaceCard,
+              unfocusedContainerColor = eqColors.surfaceCard,
+              focusedTextColor = eqColors.textPrimary,
+              unfocusedTextColor = eqColors.textPrimary,
+              focusedLabelColor = eqColors.accentPrimary,
+              unfocusedLabelColor = eqColors.textSecondary,
+              focusedPlaceholderColor = eqColors.textTertiary,
+              unfocusedPlaceholderColor = eqColors.textTertiary,
+              cursorColor = eqColors.accentPrimary
             ),
             modifier = Modifier
               .fillMaxWidth()

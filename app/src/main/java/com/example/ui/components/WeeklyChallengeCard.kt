@@ -61,8 +61,7 @@ fun WeeklyChallengeCard(
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val haptic = LocalHapticFeedback.current
-  val dim = DimensionsProvider.dimensions.getOrNull(challenge.dimensionIndex)
-  val accentColor = dim?.accentColor ?: eqColors.accentPrimary
+  val accentColor = eqColors.dimensionColor(challenge.dimensionIndex)
   val acceptInteraction = rememberBounceInteractionSource()
   val detailsInteraction = rememberBounceInteractionSource()
 

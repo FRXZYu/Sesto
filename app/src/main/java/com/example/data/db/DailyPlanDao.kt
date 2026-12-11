@@ -31,6 +31,12 @@ interface DailyPlanDao {
     newDimensionIndex: Int
   ): Int
 
+  @Query("SELECT * FROM daily_plan ORDER BY date DESC, slotIndex ASC")
+  suspend fun getAllPlansOnce(): List<DailyPlanEntity>
+
   @Query("DELETE FROM daily_plan WHERE date = :date")
   suspend fun deletePlanForDate(date: String)
+
+  @Query("DELETE FROM daily_plan")
+  suspend fun deleteAllPlans()
 }

@@ -174,20 +174,21 @@ fun FocusAndGoalScreen(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
+              val dimAccent = eqColors.dimensionColor(dim.index)
               Box(
                 modifier = Modifier
                   .size(24.dp)
                   .clip(CircleShape)
                   .background(
                     if (isSelected) eqColors.onAccentPrimary.copy(alpha = 0.16f)
-                    else dim.accentColor.copy(alpha = 0.14f)
+                    else dimAccent.copy(alpha = 0.14f)
                   ),
                 contentAlignment = Alignment.Center
               ) {
                 Icon(
                   imageVector = if (isSelected) Icons.Filled.Check else dim.icon,
                   contentDescription = null,
-                  tint = if (isSelected) eqColors.onAccentPrimary else dim.accentColor,
+                  tint = if (isSelected) eqColors.onAccentPrimary else dimAccent,
                   modifier = Modifier.size(14.dp)
                 )
               }
@@ -259,7 +260,8 @@ fun FocusAndGoalScreen(
           focusedBorderColor = eqColors.accentPrimary,
           unfocusedBorderColor = eqColors.border,
           focusedTextColor = eqColors.textPrimary,
-          unfocusedTextColor = eqColors.textPrimary
+          unfocusedTextColor = eqColors.textPrimary,
+          cursorColor = eqColors.accentPrimary
         ),
         modifier = Modifier
           .fillMaxWidth()

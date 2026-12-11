@@ -14,12 +14,12 @@ import kotlin.math.sin
 object EquilibrioWidgetHexagonRenderer {
 
   private val defaultDimensionColors = intArrayOf(
-    0xFF4F46E5.toInt(), // Autoestima
-    0xFF0D9488.toInt(), // Ejercicio
-    0xFF2563EB.toInt(), // Descanso
-    0xFFDB2777.toInt(), // Relaciones
-    0xFFD97706.toInt(), // Hobbies
-    0xFF7C3AED.toInt()  // Excelencia
+    0xFFB3543B.toInt(), // Autoestima (Terracotta)
+    0xFF2E6F5E.toInt(), // Ejercicio (Pine)
+    0xFF3D627A.toInt(), // Descanso (Slate)
+    0xFF9E4F61.toInt(), // Relaciones (Clay Rose)
+    0xFFA36A1F.toInt(), // Hobbies (Ochre)
+    0xFF5E642C.toInt()  // Excelencia (Olive Bronze)
   )
 
   fun renderForContext(

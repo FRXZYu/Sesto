@@ -1009,6 +1009,7 @@ fun LogrosSection(
                 label = "logro_dim_${dim.index}"
               )
 
+              val dimAccent = eqColors.dimensionColor(dim.index)
               Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
@@ -1020,7 +1021,7 @@ fun LogrosSection(
                       modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(dim.accentColor)
+                        .background(dimAccent)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -1048,7 +1049,7 @@ fun LogrosSection(
                       .fillMaxWidth(animProgress)
                       .height(6.dp)
                       .clip(RoundedCornerShape(3.dp))
-                      .background(dim.accentColor)
+                      .background(dimAccent)
                   )
                 }
               }

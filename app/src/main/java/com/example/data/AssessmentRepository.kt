@@ -421,44 +421,119 @@ class AssessmentRepository(context: Context) {
 
   fun loadProfile(): UserProfile = readBaseProfile()
 
+  fun setSavedMissionIds(ids: Set<String>) {
+    prefs.edit().putStringSet(KEY_SAVED_MISSION_IDS, ids).apply()
+    _savedMissionIdsFlow.value = ids.toSet()
+  }
+
   fun restoreUserDataFromCloud(cloudData: Map<String, Any>) {
-    val name = cloudData["name"] as? String ?: ""
+    val name = (cloudData["name"] as? String).orEmpty()
     val photoUri = cloudData["photoUri"] as? String
-    val zodiacSign = cloudData["zodiacSign"] as? String ?: "Aries"
-    val zodiacSymbol = cloudData["zodiacSymbol"] as? String ?: "♈"
-    val monthlyGoal = cloudData["monthlyGoal"] as? String ?: DEFAULT_GOAL
-    val email = cloudData["email"] as? String ?: ""
+    val zodiacSign = (cloudData["zodiacSign"] as? String)?.ifBlank { "Aries" } ?: "Aries"
+    val zodiacSymbol = (cloudData["zodiacSymbol"] as? String)?.ifBlank { "♈" } ?: "♈"
+    val monthlyGoal = (cloudData["monthlyGoal"] as? String)?.ifBlank { DEFAULT_GOAL } ?: DEFAULT_GOAL
+    val email = (cloudData["email"] as? String).orEmpty()
+    val profileCompleted = (cloudData["profileCompleted"] as? Boolean)
+      ?: (cloudData["isProfileCompleted"] as? Boolean)
+      ?: name.isNotBlank()
 
-    @Suppress("UNCHECKED_CAST")
-    val focusList = (cloudData["chosenFocusDimensions"] as? List<Long>)?.map { it.toInt() }?.toSet()
-      ?: (cloudData["chosenFocusDimensions"] as? List<Int>)?.toSet() ?: emptySet()
+    val rawFocus = cloudData["chosenFocusDimensions"] as? List<*>
+    val focusList = rawFocus?.mapNotNull { (it as? Number)?.toInt() }?.filter { it in 0..5 }?.toSet()
+      ?: emptySet()
 
-    val profile = UserProfile(
-      name = name,
-      photoUri = photoUri,
-      zodiacSign = zodiacSign,
-      zodiacSymbol = zodiacSymbol,
-      monthlyGoal = monthlyGoal,
-      chosenFocusDimensions = focusList
-    )
-    saveProfile(profile)
-    saveAccountEmail(email)
-    markSignedIn()
+    val rawSaved = cloudData["savedMissionIds"] as? List<*>
+    val savedIds = rawSaved?.mapNotNull { it as? String }?.toSet() ?: emptySet()
 
-    @Suppress("UNCHECKED_CAST")
-    val currentMap = cloudData["currentScores"] as? Map<String, Any>
+    val weeklyChallengeId = (cloudData["acceptedWeeklyChallengeId"] as? String)?.takeIf { it.isNotBlank() }
+
+    val themeModeName = cloudData["themeMode"] as? String ?: AppThemeMode.SYSTEM.name
+    val themeMode = enumValues<AppThemeMode>().firstOrNull { it.name == themeModeName } ?: AppThemeMode.SYSTEM
+    val firstDayName = cloudData["firstDayOfWeek"] as? String ?: FirstDayOfWeek.MONDAY.name
+    val firstDay = enumValues<FirstDayOfWeek>().firstOrNull { it.name == firstDayName } ?: FirstDayOfWeek.MONDAY
+    val dailyGoalCount = (cloudData["dailyGoalCount"] as? Number)?.toInt()?.coerceIn(1, 6) ?: 3
+    val confirmHabits = cloudData["confirmHabitCompletion"] as? Boolean ?: true
+    val goalChangeReason = (cloudData["lastGoalChangeReason"] as? String).orEmpty()
+
+    val dailyReminderEnabled = cloudData["dailyReminderEnabled"] as? Boolean ?: false
+    val dailyReminderHour = (cloudData["dailyReminderHour"] as? Number)?.toInt()?.coerceIn(0, 23) ?: 20
+    val dailyReminderMinute = (cloudData["dailyReminderMinute"] as? Number)?.toInt()?.coerceIn(0, 59) ?: 0
+    val streakGuardianEnabled = cloudData["streakGuardianEnabled"] as? Boolean ?: false
+
+    val editor = prefs.edit()
+      .putString(KEY_USER_NAME, name)
+      .putString(KEY_USER_PHOTO, photoUri)
+      .putString(KEY_USER_ZODIAC, zodiacSign)
+      .putString(KEY_USER_ZODIAC_SYMBOL, zodiacSymbol)
+      .putString(KEY_USER_GOAL, monthlyGoal)
+      .putString(KEY_FOCUS_DIMENSIONS, focusList.sorted().joinToString(","))
+      .putBoolean(KEY_PROFILE_COMPLETED, profileCompleted)
+      .putBoolean(KEY_HAS_SIGNED_IN, true)
+      .putStringSet(KEY_SAVED_MISSION_IDS, savedIds)
+      .putString(KEY_ACCEPTED_WEEKLY_CHALLENGE_ID, weeklyChallengeId)
+
+    val prevMap = cloudData["previousScores"] as? Map<*, *>
+    if (prevMap != null && prevMap.size == 6) {
+      val parsedPrev = mutableMapOf<Int, Int>()
+      prevMap.forEach { (k, v) ->
+        val kInt = (k as? String)?.toIntOrNull()
+        val vInt = (v as? Number)?.toInt()
+        if (kInt != null && vInt != null && kInt in 0..5) {
+          parsedPrev[kInt] = vInt.coerceIn(1, 10)
+        }
+      }
+      if (parsedPrev.size == 6) {
+        parsedPrev.forEach { (idx, score) ->
+          editor.putInt("$KEY_PREV_PREFIX$idx", score)
+        }
+        editor.putBoolean(KEY_HAS_PREVIOUS, true)
+      }
+    }
+
+    val currentMap = cloudData["currentScores"] as? Map<*, *>
     if (currentMap != null && currentMap.isNotEmpty()) {
       val scores = mutableMapOf<Int, Int>()
       currentMap.forEach { (k, v) ->
-        val kInt = k.toIntOrNull()
+        val kInt = (k as? String)?.toIntOrNull()
         val vInt = (v as? Number)?.toInt()
-        if (kInt != null && vInt != null) {
-          scores[kInt] = vInt
+        if (kInt != null && vInt != null && kInt in 0..5) {
+          scores[kInt] = vInt.coerceIn(1, 10)
         }
       }
       if (scores.size == 6) {
-        saveScores(scores)
+        scores.forEach { (idx, score) ->
+          editor.putInt("$KEY_CURRENT_PREFIX$idx", score)
+        }
+        editor.putBoolean(KEY_IS_COMPLETED, true)
+        editor.putLong(KEY_LAST_UPDATED, System.currentTimeMillis())
       }
     }
+
+    editor.apply()
+
+    _chosenFocusDimensionsFlow.value = focusList
+    _savedMissionIdsFlow.value = savedIds
+    _acceptedWeeklyChallengeIdFlow.value = weeklyChallengeId
+    _baseProfileFlow.value = readBaseProfile()
+
+    updateAppPreferences(
+      AppPreferences(
+        themeMode = themeMode,
+        firstDayOfWeek = firstDay,
+        dailyGoalCount = dailyGoalCount,
+        confirmHabitCompletion = confirmHabits,
+        accountEmail = email,
+        lastGoalChangeReason = goalChangeReason
+      )
+    )
+
+    updateNotificationPreferences(
+      NotificationPreferences(
+        dailyReminderEnabled = dailyReminderEnabled,
+        dailyReminderHour = dailyReminderHour,
+        dailyReminderMinute = dailyReminderMinute,
+        streakGuardianEnabled = streakGuardianEnabled,
+        hasPromptedNotificationPermission = readNotificationPreferences().hasPromptedNotificationPermission
+      )
+    )
   }
 }

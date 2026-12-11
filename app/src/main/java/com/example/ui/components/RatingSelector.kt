@@ -85,8 +85,9 @@ fun RatingSelector(
       }
 
       // Qualitative Badge
+      val tierColor = eqColors.scoreTierColor(tier)
       Surface(
-        color = Color(tier.badgeColorHex).copy(alpha = 0.12f),
+        color = tierColor.copy(alpha = 0.12f),
         shape = RoundedCornerShape(12.dp)
       ) {
         Row(
@@ -97,13 +98,13 @@ fun RatingSelector(
             modifier = Modifier
               .size(8.dp)
               .clip(CircleShape)
-              .background(Color(tier.badgeColorHex))
+              .background(tierColor)
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text(
             text = tier.label,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color(tier.badgeColorHex)
+            color = tierColor
           )
         }
       }
