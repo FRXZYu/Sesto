@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.equilibrio.mvhzq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("appVersionName").orNull ?: "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
