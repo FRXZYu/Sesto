@@ -27,6 +27,9 @@ jobs:
       - name: Restore signing keystore
         run: base64 -d keystore.b64 > debug.keystore
 
+      - name: Restore google-services.json
+        run: cp google-services.json app/google-services.json
+
       - name: Compute version
         id: ver
         run: |
@@ -37,10 +40,9 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug \
-            -PappVersionCode=${{ steps.ver.outputs.code }} \
-            -PappVersionName=${{ steps.ver.outputs.name }} \
-            --no-daemon
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${{ steps.ver.outputs.code }}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"${{ steps.ver.outputs.name }}\"/" app/build.gradle.kts
+          ./gradlew assembleDebug --no-daemon
 
       - name: Prepare release assets
         env:
