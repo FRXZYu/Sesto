@@ -6,7 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,13 +40,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.model.AllZodiacSigns
 import com.example.model.ZodiacSign
 import com.example.ui.components.bouncyScale
@@ -107,8 +106,8 @@ fun BirthDateScreen(
       Spacer(modifier = Modifier.height(24.dp))
 
       Surface(
-        color = eqColors.accentPrimary.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(16.dp),
+        color = eqColors.surfaceCard,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier.size(56.dp)
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -126,7 +125,6 @@ fun BirthDateScreen(
       Text(
         text = "¿Cuándo naciste?",
         style = MaterialTheme.typography.displayMedium.copy(
-          fontSize = 28.sp,
           fontWeight = FontWeight.Bold
         ),
         color = eqColors.textPrimary
@@ -151,12 +149,12 @@ fun BirthDateScreen(
           onValueChange = { if (it.length <= 2 && it.all { c -> c.isDigit() }) dayInput = it },
           label = { Text("Día") },
           singleLine = true,
-          shape = RoundedCornerShape(14.dp),
+          shape = RoundedCornerShape(12.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = eqColors.surfaceCard,
+            focusedContainerColor = eqColors.surfaceVariant,
             unfocusedContainerColor = eqColors.surfaceCard,
-            focusedBorderColor = eqColors.accentPrimary,
-            unfocusedBorderColor = eqColors.border,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
             focusedTextColor = eqColors.textPrimary,
             unfocusedTextColor = eqColors.textPrimary,
             focusedLabelColor = eqColors.accentPrimary,
@@ -173,12 +171,12 @@ fun BirthDateScreen(
           onValueChange = { if (it.length <= 2 && it.all { c -> c.isDigit() }) monthInput = it },
           label = { Text("Mes") },
           singleLine = true,
-          shape = RoundedCornerShape(14.dp),
+          shape = RoundedCornerShape(12.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = eqColors.surfaceCard,
+            focusedContainerColor = eqColors.surfaceVariant,
             unfocusedContainerColor = eqColors.surfaceCard,
-            focusedBorderColor = eqColors.accentPrimary,
-            unfocusedBorderColor = eqColors.border,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
             focusedTextColor = eqColors.textPrimary,
             unfocusedTextColor = eqColors.textPrimary,
             focusedLabelColor = eqColors.accentPrimary,
@@ -195,12 +193,12 @@ fun BirthDateScreen(
           onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) yearInput = it },
           label = { Text("Año") },
           singleLine = true,
-          shape = RoundedCornerShape(14.dp),
+          shape = RoundedCornerShape(12.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = eqColors.surfaceCard,
+            focusedContainerColor = eqColors.surfaceVariant,
             unfocusedContainerColor = eqColors.surfaceCard,
-            focusedBorderColor = eqColors.accentPrimary,
-            unfocusedBorderColor = eqColors.border,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
             focusedTextColor = eqColors.textPrimary,
             unfocusedTextColor = eqColors.textPrimary,
             focusedLabelColor = eqColors.accentPrimary,
@@ -217,9 +215,8 @@ fun BirthDateScreen(
 
       // Calculated Zodiac preview card
       Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = eqColors.surfaceCard,
-        border = androidx.compose.foundation.BorderStroke(1.dp, eqColors.accentPrimary.copy(alpha = 0.3f)),
         modifier = Modifier
           .fillMaxWidth()
           .testTag("zodiac_preview_card")
@@ -230,13 +227,13 @@ fun BirthDateScreen(
         ) {
           Surface(
             shape = CircleShape,
-            color = eqColors.accentPrimary.copy(alpha = 0.12f),
+            color = eqColors.surfaceVariant,
             modifier = Modifier.size(52.dp)
           ) {
             Box(contentAlignment = Alignment.Center) {
               Text(
                 text = calculatedZodiac.symbol,
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp),
+                style = MaterialTheme.typography.headlineMedium,
                 color = eqColors.accentPrimary
               )
             }
@@ -277,6 +274,7 @@ fun BirthDateScreen(
         containerColor = eqColors.accentPrimary,
         contentColor = eqColors.onAccentPrimary
       ),
+      elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
       modifier = Modifier
         .fillMaxWidth()
         .height(54.dp)

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,10 +26,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,13 +58,20 @@ fun DimensionDetailDialog(
   onDismiss: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val dimension = DimensionsProvider.dimensions.getOrNull(dimensionIndex) ?: return
+  val dimension = DimensionsProvider.dimensions.getOrNull(dimensionIndex)
+  if (dimension == null) {
+    LaunchedEffect(dimensionIndex) {
+      onDismiss()
+    }
+    return
+  }
   val diagnostic = report.diagnostics.find { it.dimension.index == dimensionIndex }
-  val perceivedScore = report.scores[dimensionIndex] ?: 5
+  val perceivedScore = (report.scores[dimensionIndex] ?: 5).coerceIn(1, 10)
+  val safeRealScore = realScore.coerceIn(0, 10)
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(24.dp),
+    shape = RoundedCornerShape(26.dp),
     containerColor = eqColors.surfaceCard,
     titleContentColor = eqColors.textPrimary,
     textContentColor = eqColors.textSecondary,
@@ -102,7 +108,7 @@ fun DimensionDetailDialog(
           .verticalScroll(rememberScrollState())
       ) {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = RoundedCornerShape(18.dp),
           color = eqColors.surfaceVariant,
           modifier = Modifier.fillMaxWidth()
         ) {
@@ -135,7 +141,7 @@ fun DimensionDetailDialog(
               modifier = Modifier
                 .width(1.dp)
                 .height(36.dp)
-                .background(eqColors.border)
+                .background(eqColors.surfaceElevated)
             )
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -179,9 +185,8 @@ fun DimensionDetailDialog(
           Spacer(modifier = Modifier.height(14.dp))
 
           Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = eqColors.surfaceCard,
-            border = BorderStroke(1.dp, eqColors.border),
+            shape = RoundedCornerShape(18.dp),
+            color = eqColors.surfaceVariant,
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -215,14 +220,15 @@ fun DimensionDetailDialog(
       {
         val focusInteraction = rememberBounceInteractionSource()
         val dimAccent = eqColors.dimensionColor(dimension.index)
-        OutlinedButton(
+        Button(
           onClick = onToggleFocus,
           interactionSource = focusInteraction,
-          shape = RoundedCornerShape(14.dp),
-          border = BorderStroke(1.dp, if (isChosenFocus) dimAccent else eqColors.border),
-          colors = ButtonDefaults.outlinedButtonColors(
+          shape = RoundedCornerShape(12.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (isChosenFocus) dimAccent.copy(alpha = 0.16f) else eqColors.surfaceVariant,
             contentColor = if (isChosenFocus) dimAccent else eqColors.textPrimary
           ),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
           modifier = Modifier.bouncyScale(focusInteraction)
         ) {
           Icon(
@@ -244,7 +250,8 @@ fun DimensionDetailDialog(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
         ),
-        shape = RoundedCornerShape(14.dp),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.bouncyScale(okInteraction)
       ) {
         Text("Entendido")

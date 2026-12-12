@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import com.example.ui.HomeTab
 import com.example.widget.EquilibrioWidgetCalculator
 import com.example.widget.EquilibrioWidgetHexagonRenderer
 import com.example.widget.EquilibrioWidgetProvider
@@ -168,13 +169,14 @@ class WidgetStateCalculatorTest {
     assertEquals("2 de 3 misiones hoy", missionsText.text.toString())
     assertEquals("4 días", streakText.text.toString())
 
-    // Verify PendingIntent opens MainActivity directly on Hoy tab (index 2)
+    // Verify PendingIntent opens MainActivity directly on Hoy tab (index 0)
     appliedView.performClick()
     val shadowApp = Shadows.shadowOf(context as android.app.Application)
     val startedIntent: Intent? = shadowApp.nextStartedActivity
     assertNotNull(startedIntent)
     assertEquals(MainActivity::class.java.name, startedIntent?.component?.className)
-    assertEquals(2, startedIntent?.getIntExtra(MainActivity.EXTRA_TARGET_TAB, -1))
+    assertEquals(0, startedIntent?.getIntExtra(MainActivity.EXTRA_TARGET_TAB, -1))
+    assertEquals(HomeTab.HOY, MainActivity.resolveTargetTabFromIntent(startedIntent))
     assertNotNull(AppWidgetManager.getInstance(context))
   }
 }

@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +69,6 @@ fun RatingSelector(
         Text(
           text = "$currentScore",
           style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 44.sp,
             fontWeight = FontWeight.Bold
           ),
           color = eqColors.textPrimary,
@@ -114,7 +112,7 @@ fun RatingSelector(
 
     // Interactive Slider
     Slider(
-      value = currentScore.toFloat(),
+      value = currentScore.toFloat().coerceIn(1f, 10f),
       onValueChange = { onScoreSelected(it.toInt().coerceIn(1, 10)) },
       valueRange = 1f..10f,
       steps = 8, // 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (8 interior steps)
@@ -156,14 +154,9 @@ fun RatingSelector(
             .bouncyClick(scaleDown = 0.90f) {
               onScoreSelected(score)
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(
-              if (isSelected) eqColors.accentPrimary else eqColors.surfaceCard
-            )
-            .border(
-              width = if (isSelected) 0.dp else 1.dp,
-              color = eqColors.border,
-              shape = RoundedCornerShape(14.dp)
+              if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant
             )
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("score_pill_$score"),

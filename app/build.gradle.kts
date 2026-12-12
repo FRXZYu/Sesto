@@ -107,7 +107,10 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
+  implementation(libs.compose.shimmer)
   implementation(libs.converter.moshi)
+  implementation(libs.haze)
+  implementation(libs.lottie.compose)
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
   implementation(libs.firebase.firestore)

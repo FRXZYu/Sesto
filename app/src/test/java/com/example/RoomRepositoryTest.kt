@@ -12,6 +12,7 @@ import com.example.data.db.AppDatabase
 import com.example.data.db.MissionEntity
 import com.example.domain.DayKey
 import com.example.domain.HelpfulnessRating
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -524,5 +525,34 @@ class RoomRepositoryTest {
 
     helper.close()
     context.deleteDatabase(dbName)
+  }
+
+  @Test
+  fun testConcurrentCompletionCallsDoNotDuplicateRows() = runBlocking {
+    val today = dayKey.today()
+    val missionId = "concurrency_test_mission"
+    val d1 = async {
+      repository.completeMissionWithReward(
+        missionId = missionId,
+        dimensionIndex = 1,
+        expAwarded = 25,
+        date = today
+      )
+    }
+    val d2 = async {
+      repository.saveReflectionFeedback(
+        missionId = missionId,
+        dimensionIndex = 1,
+        rating = HelpfulnessRating.HELPFUL,
+        reflectionNote = "Nota concurrente",
+        date = today,
+        expAwarded = 25
+      )
+    }
+    d1.await()
+    d2.await()
+
+    val completions = repository.todayCompletions.first().filter { it.missionId == missionId }
+    assertEquals(1, completions.size)
   }
 }

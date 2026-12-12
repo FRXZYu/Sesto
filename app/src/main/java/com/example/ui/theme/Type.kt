@@ -22,6 +22,8 @@ val EditorialSerif = FontFamily(
   Font(R.font.playfair_display, FontWeight.Bold)
 )
 
+// Strict Typographic Scale:
+// 32 Bold título / 20 SemiBold tarjeta / 15 cuerpo / 13 meta / 11 micro
 val Typography = Typography(
   displayLarge = TextStyle(
     fontFamily = PlusJakartaSans,
@@ -33,9 +35,23 @@ val Typography = Typography(
   displayMedium = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.Bold,
-    fontSize = 26.sp,
-    lineHeight = 32.sp,
-    letterSpacing = (-0.3).sp
+    fontSize = 32.sp,
+    lineHeight = 38.sp,
+    letterSpacing = (-0.5).sp
+  ),
+  headlineLarge = TextStyle(
+    fontFamily = PlusJakartaSans,
+    fontWeight = FontWeight.Bold,
+    fontSize = 32.sp,
+    lineHeight = 38.sp,
+    letterSpacing = (-0.4).sp
+  ),
+  headlineMedium = TextStyle(
+    fontFamily = PlusJakartaSans,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 20.sp,
+    lineHeight = 26.sp,
+    letterSpacing = (-0.2).sp
   ),
   headlineSmall = TextStyle(
     fontFamily = PlusJakartaSans,
@@ -46,26 +62,38 @@ val Typography = Typography(
   titleLarge = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.SemiBold,
-    fontSize = 18.sp,
-    lineHeight = 24.sp
+    fontSize = 20.sp,
+    lineHeight = 26.sp
   ),
   titleMedium = TextStyle(
     fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.Medium,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 15.sp,
     lineHeight = 22.sp
+  ),
+  titleSmall = TextStyle(
+    fontFamily = PlusJakartaSans,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 15.sp,
+    lineHeight = 20.sp
   ),
   bodyLarge = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.Normal,
     fontSize = 15.sp,
-    lineHeight = 23.sp
+    lineHeight = 22.sp
   ),
   bodyMedium = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.Normal,
     fontSize = 13.sp,
-    lineHeight = 19.sp
+    lineHeight = 18.sp
+  ),
+  bodySmall = TextStyle(
+    fontFamily = PlusJakartaSans,
+    fontWeight = FontWeight.Normal,
+    fontSize = 13.sp,
+    lineHeight = 18.sp
   ),
   labelLarge = TextStyle(
     fontFamily = PlusJakartaSans,
@@ -74,6 +102,12 @@ val Typography = Typography(
     lineHeight = 18.sp
   ),
   labelMedium = TextStyle(
+    fontFamily = PlusJakartaSans,
+    fontWeight = FontWeight.Medium,
+    fontSize = 13.sp,
+    lineHeight = 18.sp
+  ),
+  labelSmall = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.Medium,
     fontSize = 11.sp,

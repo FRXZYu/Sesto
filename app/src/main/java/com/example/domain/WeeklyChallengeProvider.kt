@@ -336,8 +336,10 @@ object WeeklyChallengeProvider {
 
   fun buildChallenge(dimIndex: Int, seed: IsoWeekSeed): BalanceMission {
     val safeDim = dimIndex.coerceIn(0, 5)
-    val templates = templatesByDimension[safeDim] ?: templatesByDimension.getValue(0)
-    val templateIndex = (seed.numericSeed and 0x7FFFFFFF) % templates.size
+    val templates = templatesByDimension[safeDim].orEmpty().ifEmpty {
+      templatesByDimension.getValue(0)
+    }
+    val templateIndex = seed.numericSeed.mod(templates.size)
     val template = templates[templateIndex]
     val dimTitle = dimensionTitles[safeDim] ?: "Equilibrio"
 
@@ -377,12 +379,12 @@ object WeeklyChallengeProvider {
     val parts = missionId.removePrefix(ID_PREFIX).split("_")
     // Formato esperado: [YYYY, wWW, dD, tT]
     if (parts.size < 4) return null
-    val year = parts[0].toIntOrNull() ?: return null
-    val week = parts[1].removePrefix("w").toIntOrNull() ?: return null
+    val year = parts[0].toIntOrNull()?.takeIf { it in 1970..9999 } ?: return null
+    val week = parts[1].removePrefix("w").toIntOrNull()?.takeIf { it in 1..53 } ?: return null
     val dim = parts[2].removePrefix("d").toIntOrNull()?.coerceIn(0, 5) ?: return null
     val templateIdx = parts[3].removePrefix("t").toIntOrNull()
-    val templates = templatesByDimension[dim] ?: return null
-    val safeTemplateIdx = (templateIdx ?: ((year * 53 + week) and 0x7FFFFFFF)).coerceAtLeast(0) % templates.size
+    val templates = templatesByDimension[dim]?.takeIf { it.isNotEmpty() } ?: return null
+    val safeTemplateIdx = (templateIdx ?: (year * 53 + week)).mod(templates.size)
     val template = templates[safeTemplateIdx]
     val dimTitle = dimensionTitles[dim] ?: "Equilibrio"
 

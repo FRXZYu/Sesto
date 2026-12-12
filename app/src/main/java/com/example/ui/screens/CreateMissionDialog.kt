@@ -1,15 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -92,11 +83,13 @@ fun CreateMissionDialog(
 
   var showHabitCartel by remember { mutableStateOf(false) }
   var habitRepeatWeeks by remember { mutableIntStateOf(1) }
-  val habitDays = remember { mutableStateListOf("Lun", "Mié", "Vie") }
+  var habitDays = remember { mutableStateListOf("Lun", "Mié", "Vie") }
   var habitEndRule by remember { mutableStateOf("Nunca") }
+  var isSubmitting by remember { mutableStateOf(false) }
 
   val allDimensions = DimensionsProvider.dimensions
-  val selectedDimension = allDimensions.getOrElse(selectedDimIndex) { allDimensions.first() }
+  val safeDimIndex = selectedDimIndex.coerceIn(0, (allDimensions.size - 1).coerceAtLeast(0))
+  val selectedDimension = allDimensions.getOrElse(safeDimIndex) { allDimensions.first() }
 
   val weekDays = listOf(
     "Lun" to "L", "Mar" to "M", "Mié" to "X", "Jue" to "J", "Vie" to "V", "Sáb" to "S", "Dom" to "D"
@@ -115,18 +108,16 @@ fun CreateMissionDialog(
       contentAlignment = Alignment.Center
     ) {
       Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = eqColors.canvasBackground,
-        border = BorderStroke(1.dp, eqColors.border),
-        shadowElevation = 16.dp,
+        shape = RoundedCornerShape(26.dp),
+        color = eqColors.surfaceCard,
         modifier = Modifier
           .fillMaxWidth()
+          .widthIn(max = 540.dp)
           .heightIn(max = 680.dp)
-          .then(if (showHabitCartel) Modifier.blur(8.dp) else Modifier)
       ) {
         Column(
           modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .padding(horizontal = 22.dp, vertical = 20.dp)
         ) {
           Row(
@@ -137,8 +128,7 @@ fun CreateMissionDialog(
             Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = "Nueva acción",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                  fontSize = 23.sp,
+                style = MaterialTheme.typography.titleLarge.copy(
                   fontWeight = FontWeight.Bold
                 ),
                 color = eqColors.textPrimary
@@ -157,7 +147,7 @@ fun CreateMissionDialog(
                 .minimumInteractiveComponentSize()
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(eqColors.iconChipBg)
+                .background(eqColors.surfaceVariant)
             ) {
               Icon(
                 imageVector = Icons.Default.Close,
@@ -172,7 +162,7 @@ fun CreateMissionDialog(
 
           Column(
             modifier = Modifier
-              .weight(1f)
+              .weight(1f, fill = false)
               .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
           ) {
@@ -190,17 +180,17 @@ fun CreateMissionDialog(
                 placeholder = {
                   Text(
                     "Ej: Caminar 10 min sin teléfono",
-                    color = eqColors.textTertiary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = eqColors.textTertiary
                   )
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = eqColors.accentPrimary,
-                  unfocusedBorderColor = eqColors.border,
-                  focusedContainerColor = eqColors.surfaceCard,
-                  unfocusedContainerColor = eqColors.surfaceCard,
+                  focusedBorderColor = Color.Transparent,
+                  unfocusedBorderColor = Color.Transparent,
+                  focusedContainerColor = eqColors.surfaceElevated,
+                  unfocusedContainerColor = eqColors.surfaceVariant,
                   focusedTextColor = eqColors.textPrimary,
                   unfocusedTextColor = eqColors.textPrimary,
                   focusedLabelColor = eqColors.accentPrimary,
@@ -237,17 +227,17 @@ fun CreateMissionDialog(
                 placeholder = {
                   Text(
                     "¿Cuándo o cómo prefieres hacerlo?",
-                    color = eqColors.textTertiary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = eqColors.textTertiary
                   )
                 },
                 maxLines = 3,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = eqColors.accentPrimary,
-                  unfocusedBorderColor = eqColors.border,
-                  focusedContainerColor = eqColors.surfaceCard,
-                  unfocusedContainerColor = eqColors.surfaceCard,
+                  focusedBorderColor = Color.Transparent,
+                  unfocusedBorderColor = Color.Transparent,
+                  focusedContainerColor = eqColors.surfaceElevated,
+                  unfocusedContainerColor = eqColors.surfaceVariant,
                   focusedTextColor = eqColors.textPrimary,
                   unfocusedTextColor = eqColors.textPrimary,
                   focusedLabelColor = eqColors.accentPrimary,
@@ -276,12 +266,8 @@ fun CreateMissionDialog(
                   val isSelected = selectedDimIndex == dim.index
                   val dimAccent = eqColors.dimensionColor(dim.index)
                   Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) dimAccent.copy(alpha = 0.15f) else eqColors.surfaceCard,
-                    border = BorderStroke(
-                      width = if (isSelected) 1.5.dp else 1.dp,
-                      color = if (isSelected) dimAccent else eqColors.border
-                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isSelected) dimAccent.copy(alpha = 0.22f) else eqColors.surfaceVariant,
                     modifier = Modifier
                       .bouncyClick { selectedDimIndex = dim.index }
                       .testTag("dim_chip_${dim.index}")
@@ -326,9 +312,8 @@ fun CreateMissionDialog(
                 durationOptions.forEach { mins ->
                   val isSelected = selectedMinutes == mins
                   Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceCard,
-                    border = BorderStroke(1.dp, if (isSelected) eqColors.accentPrimary else eqColors.border),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
                     modifier = Modifier
                       .weight(1f)
                       .bouncyClick { selectedMinutes = mins }
@@ -366,9 +351,8 @@ fun CreateMissionDialog(
                 listOf("Diariamente", "Semanalmente").forEach { freq ->
                   val isSelected = selectedFrequency == freq
                   Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceCard,
-                    border = BorderStroke(1.dp, if (isSelected) eqColors.accentPrimary else eqColors.border),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
                     modifier = Modifier
                       .weight(1f)
                       .bouncyClick { selectedFrequency = freq }
@@ -397,7 +381,7 @@ fun CreateMissionDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = "¿Convertir en hábito?",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -410,22 +394,27 @@ fun CreateMissionDialog(
                   )
                 }
 
+                Spacer(modifier = Modifier.width(10.dp))
+
                 Row(
                   modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(eqColors.surfaceCard)
-                    .border(1.dp, eqColors.border, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(eqColors.surfaceVariant)
                     .padding(3.dp),
                   horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                  val noChipInteraction = rememberBounceInteractionSource()
                   Surface(
-                    shape = RoundedCornerShape(13.dp),
+                    onClick = {
+                      isHabit = false
+                      showHabitCartel = false
+                    },
+                    interactionSource = noChipInteraction,
+                    shape = RoundedCornerShape(12.dp),
                     color = if (!isHabit) eqColors.accentPrimary else Color.Transparent,
                     modifier = Modifier
-                      .bouncyClick {
-                        isHabit = false
-                        showHabitCartel = false
-                      }
+                      .minimumInteractiveComponentSize()
+                      .bouncyScale(noChipInteraction, scaleDown = 0.94f)
                       .testTag("habit_no_chip")
                   ) {
                     Text(
@@ -436,14 +425,18 @@ fun CreateMissionDialog(
                     )
                   }
 
+                  val yesChipInteraction = rememberBounceInteractionSource()
                   Surface(
-                    shape = RoundedCornerShape(13.dp),
+                    onClick = {
+                      isHabit = true
+                      showHabitCartel = true
+                    },
+                    interactionSource = yesChipInteraction,
+                    shape = RoundedCornerShape(12.dp),
                     color = if (isHabit) eqColors.accentPrimary else Color.Transparent,
                     modifier = Modifier
-                      .bouncyClick {
-                        isHabit = true
-                        showHabitCartel = true
-                      }
+                      .minimumInteractiveComponentSize()
+                      .bouncyScale(yesChipInteraction, scaleDown = 0.94f)
                       .testTag("habit_yes_chip")
                   ) {
                     Text(
@@ -457,14 +450,17 @@ fun CreateMissionDialog(
               }
 
               if (isHabit) {
+                val editHabitInteraction = rememberBounceInteractionSource()
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = eqColors.surfaceCard,
-                  border = BorderStroke(1.dp, eqColors.border),
+                  onClick = { showHabitCartel = true },
+                  interactionSource = editHabitInteraction,
+                  shape = RoundedCornerShape(12.dp),
+                  color = eqColors.surfaceVariant,
                   modifier = Modifier
                     .fillMaxWidth()
-                    .bouncyClick { showHabitCartel = true }
+                    .bouncyScale(editHabitInteraction, scaleDown = 0.97f)
+                    .testTag("habit_schedule_summary_chip")
                 ) {
                   Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -505,6 +501,10 @@ fun CreateMissionDialog(
           val createBtnInteraction = rememberBounceInteractionSource()
           Button(
             onClick = {
+              if (isSubmitting) return@Button
+              isSubmitting = true
+              val clampedWeeks = habitRepeatWeeks.coerceIn(1, 8)
+              val safeHabitDays = habitDays.toList().ifEmpty { listOf("Lun") }
               val finalTitle = title.trim().ifEmpty { "Paso de ${selectedDimension.title}" }
               val desc = description.trim().ifEmpty {
                 "Acción personal para cuidar tu área de ${selectedDimension.title}."
@@ -512,7 +512,7 @@ fun CreateMissionDialog(
               val durationLabel = "$selectedMinutes min"
               val newMission = BalanceMission(
                 id = UUID.randomUUID().toString(),
-                dimensionIndex = selectedDimIndex,
+                dimensionIndex = safeDimIndex,
                 dimensionTitle = selectedDimension.title,
                 title = finalTitle,
                 summary = desc.take(90),
@@ -530,19 +530,21 @@ fun CreateMissionDialog(
                 isCustom = true,
                 frequency = selectedFrequency,
                 isHabit = isHabit,
-                habitRepeatWeeks = if (isHabit) habitRepeatWeeks else 1,
-                habitDays = if (isHabit) habitDays.toList() else emptyList(),
+                habitRepeatWeeks = if (isHabit) clampedWeeks else 1,
+                habitDays = if (isHabit) safeHabitDays else emptyList(),
                 habitEndRule = if (isHabit) habitEndRule else "Nunca",
                 createdAtMillis = System.currentTimeMillis()
               )
               onMissionCreated(newMission)
             },
+            enabled = !isSubmitting,
             interactionSource = createBtnInteraction,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(
               containerColor = eqColors.accentPrimary,
               contentColor = eqColors.onAccentPrimary
             ),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
             modifier = Modifier
               .fillMaxWidth()
               .height(52.dp)
@@ -563,39 +565,39 @@ fun CreateMissionDialog(
         }
       }
 
-      AnimatedVisibility(
-        visible = showHabitCartel,
-        enter = fadeIn() + scaleIn(),
-        exit = fadeOut() + scaleOut()
-      ) {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(eqColors.scrim)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null
-            ) {},
-          contentAlignment = Alignment.Center
+      if (showHabitCartel) {
+        Dialog(
+          onDismissRequest = { showHabitCartel = false },
+          properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-          Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = eqColors.surfaceCard,
-            shadowElevation = 24.dp,
-            border = BorderStroke(1.5.dp, eqColors.border),
+          Box(
             modifier = Modifier
-              .fillMaxWidth(0.92f)
-              .testTag("habit_cartel_dialog")
+              .fillMaxSize()
+              .background(eqColors.scrim)
+              .padding(16.dp),
+            contentAlignment = Alignment.Center
           ) {
-            Column(
-              modifier = Modifier.padding(22.dp),
-              horizontalAlignment = Alignment.CenterHorizontally
+            Surface(
+              shape = RoundedCornerShape(26.dp),
+              color = eqColors.surfaceCard,
+              modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 500.dp)
+                .heightIn(max = 620.dp)
+                .testTag("habit_cartel_dialog")
             ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .verticalScroll(rememberScrollState())
+                  .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+              ) {
               Box(
                 modifier = Modifier
                   .size(46.dp)
                   .clip(CircleShape)
-                  .background(eqColors.accentPrimary.copy(alpha = 0.08f)),
+                  .background(eqColors.surfaceVariant),
                 contentAlignment = Alignment.Center
               ) {
                 Icon(
@@ -611,8 +613,7 @@ fun CreateMissionDialog(
               Text(
                 text = "Frecuencia del hábito",
                 style = MaterialTheme.typography.titleLarge.copy(
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 20.sp
+                  fontWeight = FontWeight.Bold
                 ),
                 color = eqColors.textPrimary
               )
@@ -622,8 +623,7 @@ fun CreateMissionDialog(
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .background(eqColors.canvasBackground, RoundedCornerShape(16.dp))
-                  .border(1.dp, eqColors.border, RoundedCornerShape(16.dp))
+                  .background(eqColors.surfaceVariant, RoundedCornerShape(18.dp))
                   .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -642,8 +642,7 @@ fun CreateMissionDialog(
                     modifier = Modifier
                       .size(36.dp)
                       .clip(CircleShape)
-                      .background(eqColors.surfaceCard)
-                      .border(1.dp, eqColors.border, CircleShape)
+                      .background(eqColors.surfaceElevated)
                   ) {
                     Icon(
                       Icons.Default.Remove,
@@ -662,8 +661,7 @@ fun CreateMissionDialog(
                     modifier = Modifier
                       .size(36.dp)
                       .clip(CircleShape)
-                      .background(eqColors.surfaceCard)
-                      .border(1.dp, eqColors.border, CircleShape)
+                      .background(eqColors.surfaceElevated)
                   ) {
                     Icon(
                       Icons.Default.Add,
@@ -680,8 +678,7 @@ fun CreateMissionDialog(
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .background(eqColors.canvasBackground, RoundedCornerShape(16.dp))
-                  .border(1.dp, eqColors.border, RoundedCornerShape(16.dp))
+                  .background(eqColors.surfaceVariant, RoundedCornerShape(18.dp))
                   .padding(14.dp)
               ) {
                 Text(
@@ -698,8 +695,7 @@ fun CreateMissionDialog(
                     val isDaySelected = habitDays.contains(abbr)
                     Surface(
                       shape = CircleShape,
-                      color = if (isDaySelected) eqColors.accentPrimary else eqColors.surfaceCard,
-                      border = BorderStroke(1.dp, if (isDaySelected) eqColors.accentPrimary else eqColors.border),
+                      color = if (isDaySelected) eqColors.accentPrimary else eqColors.surfaceElevated,
                       modifier = Modifier
                         .size(38.dp)
                         .bouncyClick {
@@ -727,8 +723,7 @@ fun CreateMissionDialog(
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .background(eqColors.canvasBackground, RoundedCornerShape(16.dp))
-                  .border(1.dp, eqColors.border, RoundedCornerShape(16.dp))
+                  .background(eqColors.surfaceVariant, RoundedCornerShape(18.dp))
                   .padding(14.dp)
               ) {
                 Text(
@@ -746,8 +741,7 @@ fun CreateMissionDialog(
                     val isRuleSelected = habitEndRule == rule
                     Surface(
                       shape = RoundedCornerShape(12.dp),
-                      color = if (isRuleSelected) eqColors.accentPrimary else eqColors.surfaceCard,
-                      border = BorderStroke(1.dp, if (isRuleSelected) eqColors.accentPrimary else eqColors.border),
+                      color = if (isRuleSelected) eqColors.accentPrimary else eqColors.surfaceElevated,
                       modifier = Modifier
                         .bouncyClick { habitEndRule = rule }
                         .testTag("habit_end_rule_$rule")
@@ -775,11 +769,12 @@ fun CreateMissionDialog(
               Button(
                 onClick = { showHabitCartel = false },
                 interactionSource = saveHabitInteraction,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                   containerColor = eqColors.accentPrimary,
                   contentColor = eqColors.onAccentPrimary
                 ),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                 modifier = Modifier
                   .fillMaxWidth()
                   .height(48.dp)
@@ -799,4 +794,5 @@ fun CreateMissionDialog(
       }
     }
   }
+}
 }

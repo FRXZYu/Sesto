@@ -33,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -52,9 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -82,7 +79,6 @@ fun NotificationsSettingsCard(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
-  val haptic = LocalHapticFeedback.current
   var hasPermission by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
   var showPermissionSheet by remember { mutableStateOf(false) }
   var showTimePicker by remember { mutableStateOf(false) }
@@ -137,15 +133,15 @@ fun NotificationsSettingsCard(
 
   val eqColors = MaterialTheme.equilibrioColors
   val canFreezeStreak = activeStreakDays >= 2 && totalExp >= 100
+  var freezePending by remember(isFrozenToday, freezeMessage) { mutableStateOf(false) }
   val timeInteraction = rememberBounceInteractionSource()
   val freezeInteraction = rememberBounceInteractionSource()
   val formattedTime = String.format(Locale.US, "%02d:%02d", prefs.dailyReminderHour, prefs.dailyReminderMinute)
 
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(20.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = modifier
       .fillMaxWidth()
       .testTag("card_plan_notifications")
@@ -211,7 +207,6 @@ fun NotificationsSettingsCard(
         Switch(
           checked = prefs.dailyReminderEnabled,
           onCheckedChange = { enabled ->
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (enabled) {
               requestWithGentleContext(PendingNotificationAction.ENABLE_DAILY)
             } else {
@@ -221,10 +216,10 @@ fun NotificationsSettingsCard(
           colors = SwitchDefaults.colors(
             checkedThumbColor = eqColors.onAccentPrimary,
             checkedTrackColor = eqColors.accentPrimary,
-            checkedBorderColor = eqColors.accentPrimary,
+            checkedBorderColor = Color.Transparent,
             uncheckedThumbColor = eqColors.textSecondary,
             uncheckedTrackColor = eqColors.surfaceVariant,
-            uncheckedBorderColor = eqColors.border
+            uncheckedBorderColor = Color.Transparent
           ),
           modifier = Modifier.testTag("switch_daily_reminder")
         )
@@ -233,14 +228,10 @@ fun NotificationsSettingsCard(
       Spacer(modifier = Modifier.height(8.dp))
 
       Surface(
-        onClick = {
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          showTimePicker = true
-        },
+        onClick = { showTimePicker = true },
         interactionSource = timeInteraction,
         shape = RoundedCornerShape(12.dp),
         color = eqColors.surfaceVariant,
-        border = BorderStroke(1.dp, eqColors.border),
         modifier = Modifier
           .minimumInteractiveComponentSize()
           .bouncyScale(timeInteraction, scaleDown = 0.94f)
@@ -269,7 +260,7 @@ fun NotificationsSettingsCard(
       }
 
       Spacer(modifier = Modifier.height(12.dp))
-      HorizontalDivider(color = eqColors.border)
+      HorizontalDivider(color = eqColors.surfaceVariant)
       Spacer(modifier = Modifier.height(12.dp))
 
       // b) Guardián de racha (>21:00 si no se completó nada hoy y racha >= 2)
@@ -303,7 +294,6 @@ fun NotificationsSettingsCard(
         Switch(
           checked = prefs.streakGuardianEnabled,
           onCheckedChange = { enabled ->
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (enabled) {
               requestWithGentleContext(PendingNotificationAction.ENABLE_GUARDIAN)
             } else {
@@ -313,10 +303,10 @@ fun NotificationsSettingsCard(
           colors = SwitchDefaults.colors(
             checkedThumbColor = eqColors.onAccentPrimary,
             checkedTrackColor = eqColors.accentPrimary,
-            checkedBorderColor = eqColors.accentPrimary,
+            checkedBorderColor = Color.Transparent,
             uncheckedThumbColor = eqColors.textSecondary,
             uncheckedTrackColor = eqColors.surfaceVariant,
-            uncheckedBorderColor = eqColors.border
+            uncheckedBorderColor = Color.Transparent
           ),
           modifier = Modifier.testTag("switch_streak_guardian")
         )
@@ -327,9 +317,8 @@ fun NotificationsSettingsCard(
         Column(modifier = Modifier.padding(top = 12.dp)) {
           if (isFrozenToday) {
             Surface(
-              shape = RoundedCornerShape(14.dp),
+              shape = RoundedCornerShape(12.dp),
               color = eqColors.infoContainer,
-              border = BorderStroke(1.dp, eqColors.infoBorder),
               modifier = Modifier
                 .fillMaxWidth()
                 .testTag("guardian_frozen_banner")
@@ -353,15 +342,21 @@ fun NotificationsSettingsCard(
               }
             }
           } else if (canFreezeStreak) {
-            OutlinedButton(
+            Button(
               onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onFreezeStreak()
+                if (!freezePending) {
+                  freezePending = true
+                  onFreezeStreak()
+                }
               },
+              enabled = !freezePending,
               interactionSource = freezeInteraction,
-              shape = RoundedCornerShape(14.dp),
-              border = BorderStroke(1.dp, eqColors.accentPrimary.copy(alpha = 0.35f)),
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = eqColors.accentPrimary),
+              shape = RoundedCornerShape(12.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = eqColors.surfaceVariant,
+                contentColor = eqColors.accentText
+              ),
+              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
               contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
               modifier = Modifier
                 .fillMaxWidth()
@@ -391,7 +386,7 @@ fun NotificationsSettingsCard(
       onConfirm = {
         showPermissionSheet = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+          runCatching { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         } else {
           hasPermission = true
           when (pendingAction) {
@@ -473,11 +468,12 @@ fun NotificationPermissionModal(
       Button(
         onClick = onConfirm,
         interactionSource = confirmInteraction,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
         ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
           .bouncyScale(confirmInteraction, scaleDown = 0.94f)
           .testTag("btn_confirm_notification_permission")
@@ -538,7 +534,7 @@ private fun ReminderTimePickerDialog(
             clockDialSelectedContentColor = eqColors.onAccentPrimary,
             clockDialUnselectedContentColor = eqColors.textPrimary,
             selectorColor = eqColors.accentPrimary,
-            periodSelectorBorderColor = eqColors.border,
+            periodSelectorBorderColor = Color.Transparent,
             periodSelectorSelectedContainerColor = eqColors.accentPrimary,
             periodSelectorUnselectedContainerColor = eqColors.surfaceCard,
             periodSelectorSelectedContentColor = eqColors.onAccentPrimary,
@@ -554,11 +550,12 @@ private fun ReminderTimePickerDialog(
     confirmButton = {
       Button(
         onClick = { onConfirm(timeState.hour, timeState.minute) },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
-        )
+        ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
       ) {
         Text("Guardar hora", fontWeight = FontWeight.Bold)
       }

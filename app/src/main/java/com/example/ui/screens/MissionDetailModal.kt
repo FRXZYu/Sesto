@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +48,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -56,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +104,10 @@ fun MissionDetailModal(
   var isCompletedNow by remember(mission.id, mission.isCompleted) { mutableStateOf(mission.isCompleted) }
   var selectedRating by remember(mission.id, mission.helpfulRating) { mutableStateOf(mission.helpfulRating) }
   var reflectionNote by remember(mission.id, mission.reflectionNote) { mutableStateOf(mission.reflectionNote) }
+  var isActionInFlight by remember(mission.id) { mutableStateOf(false) }
+  LaunchedEffect(mission.id, mission.isCompleted) {
+    isActionInFlight = false
+  }
   val isOffDayHabit = mission.isHabit && !mission.isHabitScheduledToday && !isCompletedNow
 
   Dialog(
@@ -118,18 +122,17 @@ fun MissionDetailModal(
       contentAlignment = Alignment.Center
     ) {
       Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = eqColors.canvasBackground,
-        border = BorderStroke(1.dp, eqColors.border),
-        shadowElevation = 18.dp,
+        shape = RoundedCornerShape(26.dp),
+        color = eqColors.surfaceCard,
         modifier = Modifier
           .fillMaxWidth()
+          .widthIn(max = 540.dp)
           .heightIn(max = 740.dp)
           .testTag("mission_detail_modal")
       ) {
         Column(
           modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .padding(horizontal = 22.dp, vertical = 20.dp)
         ) {
           // Encabezado: Área + Enfoque + Cerrar
@@ -143,7 +146,7 @@ fun MissionDetailModal(
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
               Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = accentColor.copy(alpha = 0.14f)
               ) {
                 Row(
@@ -170,9 +173,8 @@ fun MissionDetailModal(
 
               if (mission.isPriorityFocus) {
                 Surface(
-                  shape = RoundedCornerShape(10.dp),
-                  color = eqColors.surfaceVariant,
-                  border = BorderStroke(1.dp, eqColors.border)
+                  shape = RoundedCornerShape(12.dp),
+                  color = eqColors.surfaceVariant
                 ) {
                   Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -220,23 +222,22 @@ fun MissionDetailModal(
           // Contenido con scroll
           Column(
             modifier = Modifier
-              .weight(1f)
+              .weight(1f, fill = false)
               .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
           ) {
             Text(
               text = mission.title,
-              style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 21.sp,
+              style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
-                lineHeight = 27.sp
+                lineHeight = 26.sp
               ),
               color = eqColors.textPrimary
             )
 
             Text(
               text = mission.description,
-              style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
+              style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
               color = eqColors.textSecondary
             )
 
@@ -248,8 +249,7 @@ fun MissionDetailModal(
             ) {
               Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = eqColors.surfaceCard,
-                border = BorderStroke(1.dp, eqColors.border)
+                color = eqColors.surfaceVariant
               ) {
                 Row(
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -272,8 +272,7 @@ fun MissionDetailModal(
 
               Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (mission.hasMultiplier) eqColors.warningContainer else eqColors.surfaceVariant,
-                border = BorderStroke(1.dp, if (mission.hasMultiplier) eqColors.warningBorder else eqColors.border)
+                color = if (mission.hasMultiplier) eqColors.warningContainer else eqColors.surfaceVariant
               ) {
                 Text(
                   text = if (mission.hasMultiplier) "+${mission.expReward} EXP (1.5x)" else "+${mission.expReward} EXP",
@@ -286,8 +285,7 @@ fun MissionDetailModal(
               if (mission.isHabit) {
                 Surface(
                   shape = RoundedCornerShape(12.dp),
-                  color = eqColors.surfaceCard,
-                  border = BorderStroke(1.dp, eqColors.border)
+                  color = eqColors.surfaceVariant
                 ) {
                   val daysInfo = if (mission.habitDays.isNotEmpty()) {
                     "Hábito · ${mission.habitDays.joinToString("·")}"
@@ -306,9 +304,8 @@ fun MissionDetailModal(
 
             if (isOffDayHabit) {
               Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = eqColors.surfaceVariant,
-                border = BorderStroke(1.dp, eqColors.border),
                 modifier = Modifier
                   .fillMaxWidth()
                   .testTag("modal_habit_offday_banner")
@@ -335,9 +332,8 @@ fun MissionDetailModal(
 
             if (stats.isDailyCapReached && !isCompletedNow && !isOffDayHabit) {
               Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = eqColors.surfaceVariant,
-                border = BorderStroke(1.dp, eqColors.border),
                 modifier = Modifier.fillMaxWidth()
               ) {
                 Text(
@@ -351,9 +347,8 @@ fun MissionDetailModal(
 
             // ¿Cómo hacerlo?
             Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = eqColors.surfaceCard,
-              border = BorderStroke(1.dp, eqColors.border),
+              shape = RoundedCornerShape(18.dp),
+              color = eqColors.surfaceVariant,
               modifier = Modifier.fillMaxWidth()
             ) {
               Column(modifier = Modifier.padding(16.dp)) {
@@ -362,7 +357,7 @@ fun MissionDetailModal(
                     modifier = Modifier
                       .size(28.dp)
                       .clip(CircleShape)
-                      .background(eqColors.accentPrimary.copy(alpha = 0.08f)),
+                      .background(eqColors.surfaceElevated),
                     contentAlignment = Alignment.Center
                   ) {
                     Icon(
@@ -376,8 +371,7 @@ fun MissionDetailModal(
                   Text(
                     text = "¿Cómo hacerlo?",
                     style = MaterialTheme.typography.titleMedium.copy(
-                      fontWeight = FontWeight.Bold,
-                      fontSize = 16.sp
+                      fontWeight = FontWeight.Bold
                     ),
                     color = eqColors.textPrimary
                   )
@@ -412,16 +406,14 @@ fun MissionDetailModal(
                       Text(
                         text = "${idx + 1}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = accentColor,
-                        fontSize = 11.sp
+                        color = accentColor
                       )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                       text = stepText,
                       style = MaterialTheme.typography.bodyMedium.copy(
-                        lineHeight = 20.sp,
-                        fontSize = 14.sp
+                        lineHeight = 20.sp
                       ),
                       color = eqColors.textPrimary
                     )
@@ -432,9 +424,8 @@ fun MissionDetailModal(
 
             // Por qué puede ayudarte
             Surface(
-              shape = RoundedCornerShape(20.dp),
+              shape = RoundedCornerShape(18.dp),
               color = eqColors.successContainer,
-              border = BorderStroke(1.dp, eqColors.successBorder),
               modifier = Modifier.fillMaxWidth()
             ) {
               Column(modifier = Modifier.padding(15.dp)) {
@@ -459,8 +450,7 @@ fun MissionDetailModal(
                 Text(
                   text = mission.benefit,
                   style = MaterialTheme.typography.bodyMedium.copy(
-                    lineHeight = 20.sp,
-                    fontSize = 13.5.sp
+                    lineHeight = 19.sp
                   ),
                   color = eqColors.successBodyText
                 )
@@ -474,9 +464,8 @@ fun MissionDetailModal(
               exit = fadeOut() + shrinkVertically()
             ) {
               Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = eqColors.surfaceCard,
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(18.dp),
+                color = eqColors.surfaceVariant,
                 modifier = Modifier
                   .fillMaxWidth()
                   .testTag("mission_review_section")
@@ -514,7 +503,6 @@ fun MissionDetailModal(
                       selected = selectedRating == HelpfulnessRating.HELPFUL,
                       selectedColor = eqColors.successText,
                       onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedRating = HelpfulnessRating.HELPFUL
                       },
                       modifier = Modifier
@@ -527,7 +515,6 @@ fun MissionDetailModal(
                       selected = selectedRating == HelpfulnessRating.NEUTRAL,
                       selectedColor = eqColors.accentPrimary,
                       onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedRating = HelpfulnessRating.NEUTRAL
                       },
                       modifier = Modifier
@@ -540,7 +527,6 @@ fun MissionDetailModal(
                       selected = selectedRating == HelpfulnessRating.HEAVY,
                       selectedColor = eqColors.warningAccent,
                       onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedRating = HelpfulnessRating.HEAVY
                       },
                       modifier = Modifier
@@ -562,12 +548,12 @@ fun MissionDetailModal(
                       )
                     },
                     maxLines = 2,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                      focusedBorderColor = eqColors.accentPrimary,
-                      unfocusedBorderColor = eqColors.border,
-                      focusedContainerColor = eqColors.surfaceVariant,
-                      unfocusedContainerColor = eqColors.surfaceVariant,
+                      focusedBorderColor = Color.Transparent,
+                      unfocusedBorderColor = Color.Transparent,
+                      focusedContainerColor = eqColors.surfaceElevated,
+                      unfocusedContainerColor = eqColors.surfaceElevated,
                       focusedTextColor = eqColors.textPrimary,
                       unfocusedTextColor = eqColors.textPrimary,
                       focusedLabelColor = eqColors.accentPrimary,
@@ -591,19 +577,22 @@ fun MissionDetailModal(
             if (!isCompletedNow) {
               Button(
                 onClick = {
+                  if (isActionInFlight) return@Button
+                  isActionInFlight = true
                   haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   isCompletedNow = true
                   onMarkCompleted()
                 },
-                enabled = !isOffDayHabit,
+                enabled = !isOffDayHabit && !isActionInFlight,
                 interactionSource = primaryInteraction,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                   containerColor = eqColors.accentPrimary,
                   contentColor = eqColors.onAccentPrimary,
                   disabledContainerColor = eqColors.surfaceVariant,
                   disabledContentColor = eqColors.textTertiary
                 ),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                 modifier = Modifier
                   .fillMaxWidth()
                   .height(52.dp)
@@ -627,12 +616,20 @@ fun MissionDetailModal(
               }
 
               val saveInteraction = rememberBounceInteractionSource()
-              OutlinedButton(
-                onClick = onSaveForLater,
+              Button(
+                onClick = {
+                  if (isActionInFlight) return@Button
+                  isActionInFlight = true
+                  onSaveForLater()
+                },
+                enabled = !isActionInFlight,
                 interactionSource = saveInteraction,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = eqColors.accentPrimary),
-                border = BorderStroke(1.dp, eqColors.border),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = eqColors.surfaceVariant,
+                  contentColor = eqColors.accentText
+                ),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                 modifier = Modifier
                   .fillMaxWidth()
                   .height(48.dp)
@@ -643,7 +640,7 @@ fun MissionDetailModal(
                   imageVector = if (mission.isSavedForLater) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                   contentDescription = null,
                   modifier = Modifier.size(18.dp),
-                  tint = eqColors.accentPrimary
+                  tint = eqColors.accentText
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -654,15 +651,18 @@ fun MissionDetailModal(
             } else {
               Button(
                 onClick = {
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (isActionInFlight) return@Button
+                  isActionInFlight = true
                   onSaveReflection(selectedRating, reflectionNote)
                 },
+                enabled = !isActionInFlight,
                 interactionSource = primaryInteraction,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                   containerColor = eqColors.accentPrimary,
                   contentColor = eqColors.onAccentPrimary
                 ),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                 modifier = Modifier
                   .fillMaxWidth()
                   .height(50.dp)
@@ -684,10 +684,12 @@ fun MissionDetailModal(
               val undoInteraction = rememberBounceInteractionSource()
               TextButton(
                 onClick = {
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (isActionInFlight) return@TextButton
+                  isActionInFlight = true
                   isCompletedNow = false
                   onUnmarkCompleted()
                 },
+                enabled = !isActionInFlight,
                 interactionSource = undoInteraction,
                 modifier = Modifier
                   .align(Alignment.CenterHorizontally)
@@ -721,7 +723,7 @@ private fun HelpfulnessOptionChip(
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
   val bg by animateColorAsState(
-    targetValue = if (selected) selectedColor.copy(alpha = 0.14f) else eqColors.surfaceVariant,
+    targetValue = if (selected) selectedColor.copy(alpha = 0.16f) else eqColors.surfaceElevated,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
     label = "help_chip_bg_$label"
   )
@@ -729,9 +731,8 @@ private fun HelpfulnessOptionChip(
   Surface(
     onClick = onClick,
     interactionSource = interaction,
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(12.dp),
     color = bg,
-    border = BorderStroke(1.dp, if (selected) selectedColor else eqColors.border),
     modifier = modifier
       .minimumInteractiveComponentSize()
       .height(48.dp)

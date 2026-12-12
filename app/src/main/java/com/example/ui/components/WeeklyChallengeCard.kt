@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,19 +33,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.BalanceMission
-import com.example.model.DimensionsProvider
 import com.example.ui.theme.equilibrioColors
 
 /**
- * Tarjeta destacada "Reto de la semana" para la sección Misiones.
+ * Tarjeta destacada "Reto de la semana" para la sección Explorar.
  * Enfocada en la dimensión real más baja, 45-60 min, 3-4 pasos y +80 EXP fuera del tope diario.
  */
 @Composable
@@ -60,26 +54,22 @@ fun WeeklyChallengeCard(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val haptic = LocalHapticFeedback.current
+  val animScale = rememberAnimatorDurationScale()
   val accentColor = eqColors.dimensionColor(challenge.dimensionIndex)
   val acceptInteraction = rememberBounceInteractionSource()
   val detailsInteraction = rememberBounceInteractionSource()
 
   val cardBg by animateColorAsState(
     targetValue = if (isCompleted) eqColors.completedCard else eqColors.surfaceCard,
-    animationSpec = tween(250),
+    animationSpec = equilibrioTween(220, animScale),
     label = "weekly_card_bg"
   )
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(24.dp),
+    shape = RoundedCornerShape(26.dp),
     color = cardBg,
-    border = BorderStroke(
-      width = 1.5.dp,
-      color = if (isCompleted) eqColors.completedBorder else accentColor.copy(alpha = 0.45f)
-    ),
-    shadowElevation = if (isCompleted) 0.dp else 2.dp,
+    border = BorderStroke(0.8.dp, if (isCompleted) eqColors.completedBorder else eqColors.hairlineBorder),
     modifier = modifier
       .fillMaxWidth()
       .testTag("weekly_challenge_card")
@@ -94,39 +84,34 @@ fun WeeklyChallengeCard(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = eqColors.surfaceVariant
         ) {
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = accentColor.copy(alpha = 0.14f)
+          Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Explore,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(13.dp)
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "RETO DE LA SEMANA · ${challenge.dimensionTitle.uppercase()}",
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.4.sp
-                ),
-                color = accentColor
-              )
-            }
+            Icon(
+              imageVector = Icons.Outlined.Explore,
+              contentDescription = null,
+              tint = accentColor,
+              modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              text = "RETO DE LA SEMANA · ${challenge.dimensionTitle.uppercase()}",
+              style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp
+              ),
+              color = accentColor
+            )
           }
         }
 
         Surface(
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(12.dp),
           color = if (isCompleted) eqColors.completedBadge else eqColors.warningContainer
         ) {
           Row(
@@ -153,10 +138,7 @@ fun WeeklyChallengeCard(
 
       Text(
         text = challenge.title,
-        style = MaterialTheme.typography.titleMedium.copy(
-          fontWeight = FontWeight.Bold,
-          fontSize = 18.sp
-        ),
+        style = MaterialTheme.typography.titleLarge,
         color = if (isCompleted) eqColors.completedTitle else eqColors.textPrimary
       )
 
@@ -164,17 +146,16 @@ fun WeeklyChallengeCard(
 
       Text(
         text = challenge.summary,
-        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+        style = MaterialTheme.typography.bodyMedium,
         color = if (isCompleted) eqColors.completedSubtitle else eqColors.textSecondary
       )
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      // Vista previa de pasos (3-4 pasos)
       Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = eqColors.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, eqColors.border),
+        shape = RoundedCornerShape(18.dp),
+        color = eqColors.surfaceVariant,
+        border = BorderStroke(0.6.dp, eqColors.hairlineBorder),
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(
@@ -221,17 +202,14 @@ fun WeeklyChallengeCard(
               ) {
                 Text(
                   text = "${idx + 1}",
-                  style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
-                  ),
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                   color = accentColor
                 )
               }
               Spacer(modifier = Modifier.width(8.dp))
               Text(
                 text = step,
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = eqColors.textSecondary,
                 modifier = Modifier.weight(1f)
               )
@@ -249,17 +227,15 @@ fun WeeklyChallengeCard(
       ) {
         if (!isAccepted) {
           Button(
-            onClick = {
-              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              onAcceptChallenge()
-            },
+            onClick = onAcceptChallenge,
             interactionSource = acceptInteraction,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
-              containerColor = eqColors.accentPrimary,
-              contentColor = eqColors.onAccentPrimary
+              containerColor = eqColors.ctaPill,
+              contentColor = eqColors.onCtaPill
             ),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             modifier = Modifier
               .weight(1f)
               .height(44.dp)
@@ -279,7 +255,7 @@ fun WeeklyChallengeCard(
           }
         } else {
           Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(50),
             color = if (isCompleted) eqColors.completedBadge else eqColors.successBadge,
             modifier = Modifier.weight(1f)
           ) {
@@ -296,7 +272,7 @@ fun WeeklyChallengeCard(
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = if (isCompleted) "Reto completado" else "En Hoy y Plan",
+                text = if (isCompleted) "Reto completado" else "En Hoy y Semana",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = if (isCompleted) eqColors.completedContent else eqColors.successText
               )
@@ -304,21 +280,24 @@ fun WeeklyChallengeCard(
           }
         }
 
-        OutlinedButton(
+        Button(
           onClick = onViewDetails,
           interactionSource = detailsInteraction,
-          shape = RoundedCornerShape(14.dp),
-          border = BorderStroke(1.dp, eqColors.border),
-          colors = ButtonDefaults.outlinedButtonColors(contentColor = eqColors.accentPrimary),
+          shape = RoundedCornerShape(50),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.surfaceVariant,
+            contentColor = eqColors.textPrimary
+          ),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
           modifier = Modifier
             .height(44.dp)
-            .bouncyScale(detailsInteraction, scaleDown = 0.93f)
+            .bouncyScale(detailsInteraction, scaleDown = 0.94f)
             .testTag("btn_details_weekly_challenge")
         ) {
           Text(
             text = "Ver detalle",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
           )
         }
       }

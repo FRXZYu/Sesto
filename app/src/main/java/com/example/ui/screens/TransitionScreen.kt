@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.ui.components.ExpandedHexagonRadarChart
 import com.example.ui.theme.equilibrioColors
 import kotlinx.coroutines.delay
@@ -100,6 +105,10 @@ fun TransitionScreen(
     ) {
       Spacer(modifier = Modifier.weight(0.15f))
 
+      val orbitComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.lottie_calm_orbit)
+      )
+
       // Center/Animated Hexagon
       Box(
         modifier = Modifier
@@ -112,6 +121,15 @@ fun TransitionScreen(
           .scale(currentScale),
         contentAlignment = Alignment.Center
       ) {
+        if (orbitComposition != null) {
+          LottieAnimation(
+            composition = orbitComposition,
+            iterations = LottieConstants.IterateForever,
+            modifier = Modifier
+              .size(290.dp)
+              .alpha(0.32f)
+          )
+        }
         ExpandedHexagonRadarChart(
           scores = scores,
           selectedDimensionIndex = null,
@@ -131,8 +149,7 @@ fun TransitionScreen(
       ) {
         Text(
           text = "Construyendo tu Hexágono Vital",
-          style = MaterialTheme.typography.displayMedium.copy(
-            fontSize = 22.sp,
+          style = MaterialTheme.typography.titleLarge.copy(
             fontWeight = FontWeight.Bold
           ),
           color = eqColors.textPrimary,

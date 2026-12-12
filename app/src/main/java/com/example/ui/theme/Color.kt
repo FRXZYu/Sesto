@@ -2,178 +2,179 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Warm Minimalist Light Palette ("Warm Alabaster & Botanical Ink")
-val CanvasBackgroundLight = Color(0xFFF6F4EF)
+// Single Signature Sage Accent (#7FA88F)
+val SageAccent = Color(0xFF7FA88F)
+val SageAccentMuted = Color(0xFF5C826B)
+val SageAccentSoft = Color(0xFFA3C2AF)
+val SageTextLight = Color(0xFF396149) // >= 6.5:1 AA/AAA on #FAF8F3 & #FFFFFF
+val OnSageAccent = Color(0xFF0F100E)
+
+// Warm Obsidian Dark Palette (#0F100E canvas + near-black layered surfaces + hairline borders)
+val CanvasBackgroundDark = Color(0xFF0F100E)
+val SurfaceCardDark = Color(0xFF161714)
+val SurfaceVariantDark = Color(0xFF1F211D)
+val SurfaceContainerHighDark = Color(0xFF282A25)
+val DividerDark = Color(0xFF2B2D28)
+val HairlineBorderDark = Color(0xFF2C2E29)
+
+// AA-verified Text on Warm Obsidian (#0F100E / #161714 / #1F211D)
+val TextPrimaryDark = Color(0xFFF5F3EF)
+val TextSecondaryDark = Color(0xFFB5B2AC)
+val TextTertiaryDark = Color(0xFF8F8C86)
+
+// Light-Pill CTA Tokens (high-contrast focal pill)
+val CtaPillDark = Color(0xFFF3F0EA)
+val OnCtaPillDark = Color(0xFF0F100E)
+val CtaPillLight = Color(0xFF161714)
+val OnCtaPillLight = Color(0xFFFAF8F3)
+
+// Warm Alabaster Light Palette (#FAF8F3)
+val CanvasBackgroundLight = Color(0xFFFAF8F3)
 val SurfaceCardLight = Color(0xFFFFFFFF)
-val SurfaceVariantLight = Color(0xFFECE8DF)
-val SurfaceContainerHighLight = Color(0xFFE4DFD5)
-val BorderLight = Color(0xFFDED9CE)
+val SurfaceVariantLight = Color(0xFFF1EFEA)
+val SurfaceContainerHighLight = Color(0xFFE5E2DA)
+val DividerLight = Color(0xFFE2DFD7)
+val HairlineBorderLight = Color(0xFFE0DDD5)
 
-val TextPrimaryLight = Color(0xFF1B1B18)
-val TextSecondaryLight = Color(0xFF59564E)
-val TextTertiaryLight = Color(0xFF7D796F)
+// AA-verified Text on Alabaster (#FAF8F3 / #FFFFFF / #F1EFEA)
+val TextPrimaryLight = Color(0xFF141412)
+val TextSecondaryLight = Color(0xFF55524C)
+val TextTertiaryLight = Color(0xFF6B6760)
 
-val AccentCharcoal = Color(0xFF1F2421)
-val AccentCharcoalHover = Color(0xFF2D3430)
+// Sage Tonal Containers (Light & Dark)
+val SageContainerDark = Color(0xFF1A221D)
+val OnSageContainerDark = Color(0xFFAAD0B8)
+val SageContainerLight = Color(0xFFE7EFEA)
+val OnSageContainerLight = Color(0xFF274734)
 
-// Cohesive M3 Secondary & Tertiary Accents (Light) — Botanical Sage & Warm Sand
-val SecondarySageLight = Color(0xFF3B5E4F)
-val SecondaryContainerLight = Color(0xFFDCE7E0)
-val OnSecondaryContainerLight = Color(0xFF162E24)
-val TertiaryBronzeLight = Color(0xFF8A6842)
-val TertiaryContainerLight = Color(0xFFF1E6D6)
-val OnTertiaryContainerLight = Color(0xFF33220E)
+// Monochrome + Sage Dimension Steps (zero purple/neon hues)
+val ColorDim0Light = SageTextLight
+val ColorDim1Light = TextPrimaryLight
+val ColorDim2Light = Color(0xFF4B735B)
+val ColorDim3Light = Color(0xFF3E3C38)
+val ColorDim4Light = SageAccentMuted
+val ColorDim5Light = TextSecondaryLight
 
-// Warm Minimalist Dark Palette ("Obsidian Stone & Parchment")
-val CanvasBackgroundDark = Color(0xFF121311)
-val SurfaceCardDark = Color(0xFF1B1C19)
-val SurfaceVariantDark = Color(0xFF252622)
-val SurfaceContainerHighDark = Color(0xFF2E302B)
-val BorderDark = Color(0xFF33342E)
+val ColorDim0Dark = SageAccent
+val ColorDim1Dark = TextPrimaryDark
+val ColorDim2Dark = SageAccentSoft
+val ColorDim3Dark = Color(0xFFC8C5BF)
+val ColorDim4Dark = SageAccentMuted
+val ColorDim5Dark = TextSecondaryDark
 
-val TextPrimaryDark = Color(0xFFF2EFE9)
-val TextSecondaryDark = Color(0xFFB0ABA0)
-val TextTertiaryDark = Color(0xFF8A857B)
-val AccentCharcoalDark = Color(0xFFEAE6DC)
+// ScoreTier Monochrome + Sage Tokens
+val TierCriticalLight = TextSecondaryLight
+val TierDevelopingLight = TextPrimaryLight
+val TierSolidLight = SageTextLight
+val TierExceptionalLight = SageTextLight
 
-// Cohesive M3 Secondary & Tertiary Accents (Dark)
-val SecondarySageDark = Color(0xFF8EB5A3)
-val SecondaryContainerDark = Color(0xFF22362D)
-val OnSecondaryContainerDark = Color(0xFFD6EAE0)
-val TertiaryBronzeDark = Color(0xFFCFA97A)
-val TertiaryContainerDark = Color(0xFF382B1B)
-val OnTertiaryContainerDark = Color(0xFFF2E2CC)
+val TierCriticalDark = TextSecondaryDark
+val TierDevelopingDark = TextPrimaryDark
+val TierSolidDark = SageAccent
+val TierExceptionalDark = SageAccentSoft
 
-// Harmonized Mineral Dimension Colors (Editorial, Zero AI Neon Purple/Blue)
-// Light variants (>= 4.5:1 contrast on white cards)
-val ColorAutoestima = Color(0xFFB3543B)   // Terracotta Clay
-val ColorEjercicio = Color(0xFF2E6F5E)    // Botanical Pine
-val ColorDescanso = Color(0xFF3D627A)     // Mineral Slate
-val ColorRelaciones = Color(0xFF9E4F61)   // Dusty Clay Rose
-val ColorHobbies = Color(0xFFA36A1F)      // Warm Ochre
-val ColorExcelencia = Color(0xFF5E642C)   // Deep Olive Bronze
+// Floating Bar & Hero Tokens (translucent-ready for Haze backdrop blur + API <= 30 fallback)
+val HeroSurfaceLight = Color(0xFFFFFFFF)
+val HeroSurfaceDark = Color(0xFF191A17)
+val OnHeroSurfaceLight = TextPrimaryLight
+val OnHeroSurfaceDark = TextPrimaryDark
+val HeroGold = SageAccent
+val HeroFrost = TextSecondaryDark
 
-// Dark variants (>= 6.5:1 contrast on obsidian cards)
-val ColorAutoestimaDark = Color(0xFFE08B73)
-val ColorEjercicioDark = Color(0xFF6EB5A1)
-val ColorDescansoDark = Color(0xFF84ACC4)
-val ColorRelacionesDark = Color(0xFFD48A9A)
-val ColorHobbiesDark = Color(0xFFDBA356)
-val ColorExcelenciaDark = Color(0xFFA8AE6B)
+// Completed / Off-Day Muted Monochrome Tokens (silent collapsed hierarchy)
+val CompletedCardLight = Color(0xFFF3F1EC)
+val CompletedCardDark = Color(0xFF131412)
+val OffDayCardLight = Color(0xFFF5F3EE)
+val OffDayCardDark = Color(0xFF131412)
+val CompletedBorderLight = Color(0xFFE5E2DA)
+val CompletedBorderDark = Color(0xFF222420)
+val CompletedBadgeBgLight = Color(0xFFE6E3DC)
+val CompletedBadgeBgDark = Color(0xFF232521)
+val CompletedContentLight = TextSecondaryLight
+val CompletedContentDark = TextSecondaryDark
+val CompletedTitleLight = TextSecondaryLight
+val CompletedTitleDark = TextTertiaryDark
+val CompletedSubtitleLight = TextTertiaryLight
+val CompletedSubtitleDark = TextTertiaryDark
 
-// ScoreTier Editorial Tokens
-val TierCriticalLight = Color(0xFFA36A1F)
-val TierDevelopingLight = Color(0xFF3D627A)
-val TierSolidLight = Color(0xFF2E6F5E)
-val TierExceptionalLight = Color(0xFF5E642C)
+// Semantic Status Tokens: Success (Monochrome Surface + Sage Accent)
+val SuccessContainerLight = SageContainerLight
+val SuccessContainerDark = SageContainerDark
+val SuccessBadgeLight = SageContainerLight
+val SuccessBadgeDark = Color(0xFF1E2922)
+val SuccessBorderLight = Color(0xFFCBE0D3)
+val SuccessBorderDark = Color(0xFF2E4035)
+val SuccessTextLight = SageTextLight
+val SuccessTextDark = SageAccent
+val SuccessStrongTextLight = OnSageContainerLight
+val SuccessStrongTextDark = Color(0xFFD5E8DC)
+val SuccessBodyTextLight = OnSageContainerLight
+val SuccessBodyTextDark = Color(0xFFB7D3C2)
 
-val TierCriticalDark = Color(0xFFDBA356)
-val TierDevelopingDark = Color(0xFF84ACC4)
-val TierSolidDark = Color(0xFF6EB5A1)
-val TierExceptionalDark = Color(0xFFA8AE6B)
+// Semantic Status Tokens: Boost / Streak / 1.5x (Stepped Surface + Sage Accent)
+val WarningContainerLight = SurfaceVariantLight
+val WarningContainerDark = SurfaceVariantDark
+val WarningBorderLight = HairlineBorderLight
+val WarningBorderDark = HairlineBorderDark
+val WarningTextLight = SageTextLight
+val WarningTextDark = SageAccent
+val WarningAccentLight = SageTextLight
+val WarningAccentDark = SageAccent
+val StreakFlameLight = SageTextLight
+val StreakFlameDark = SageAccent
 
-// Hero / Floating Bar Tokens (consistent crisp contrast in both Light and Dark modes)
-val HeroSurfaceLight = Color(0xFF1E211E)
-val HeroSurfaceDark = Color(0xFF21231F)
-val OnHeroSurfaceLight = Color(0xFFF6F4EF)
-val OnHeroSurfaceDark = Color(0xFFF2EFE9)
-val HeroGold = Color(0xFFD8A84E)
-val HeroFrost = Color(0xFF8CA9C4)
+// Semantic Status Tokens: Info / Streak Freeze (Monochrome Stepped Surface)
+val InfoContainerLight = SurfaceVariantLight
+val InfoContainerDark = SurfaceVariantDark
+val InfoBorderLight = HairlineBorderLight
+val InfoBorderDark = HairlineBorderDark
+val InfoIconLight = TextPrimaryLight
+val InfoIconDark = TextPrimaryDark
+val InfoTextLight = TextSecondaryLight
+val InfoTextDark = TextSecondaryDark
 
-// Completed / Off-Day Muted Tokens
-val CompletedCardLight = Color(0xFFF0EDE6)
-val CompletedCardDark = Color(0xFF161714)
-val OffDayCardLight = Color(0xFFF4F1EA)
-val OffDayCardDark = Color(0xFF171815)
-val CompletedBorderLight = Color(0xFFD6D1C5)
-val CompletedBorderDark = Color(0xFF2A2B26)
-val CompletedBadgeBgLight = Color(0xFFE5E0D5)
-val CompletedBadgeBgDark = Color(0xFF262722)
-val CompletedContentLight = Color(0xFF524F47)
-val CompletedContentDark = Color(0xFFB4AFA5)
-val CompletedTitleLight = Color(0xFF6B675E)
-val CompletedTitleDark = Color(0xFF9E998F)
-val CompletedSubtitleLight = Color(0xFF8D897E)
-val CompletedSubtitleDark = Color(0xFF7D7970)
-
-// Semantic Status Tokens: Success (Muted Botanical Sage)
-val SuccessContainerLight = Color(0xFFECF3EE)
-val SuccessContainerDark = Color(0xFF17241C)
-val SuccessBadgeLight = Color(0xFFDCEADF)
-val SuccessBadgeDark = Color(0xFF1E3125)
-val SuccessBorderLight = Color(0xFFC4DBC9)
-val SuccessBorderDark = Color(0xFF2B4635)
-val SuccessTextLight = Color(0xFF245C3E)
-val SuccessTextDark = Color(0xFF84C49B)
-val SuccessStrongTextLight = Color(0xFF173D28)
-val SuccessStrongTextDark = Color(0xFFC7E8D2)
-val SuccessBodyTextLight = Color(0xFF234E36)
-val SuccessBodyTextDark = Color(0xFFA7D8B8)
-
-// Semantic Status Tokens: Warning / Streak / 1.5x (Muted Warm Sand)
-val WarningContainerLight = Color(0xFFF8F1E4)
-val WarningContainerDark = Color(0xFF292114)
-val WarningBorderLight = Color(0xFFE7D5B4)
-val WarningBorderDark = Color(0xFF473820)
-val WarningTextLight = Color(0xFF825114)
-val WarningTextDark = Color(0xFFE6BA6E)
-val WarningAccentLight = Color(0xFFA66A1B)
-val WarningAccentDark = Color(0xFFDFAA52)
-val StreakFlameLight = Color(0xFFC97A1E)
-val StreakFlameDark = Color(0xFFE59C3C)
-
-// Semantic Status Tokens: Info / Streak Freeze (Muted Mist Slate)
-val InfoContainerLight = Color(0xFFECF2F6)
-val InfoContainerDark = Color(0xFF17222A)
-val InfoBorderLight = Color(0xFFCADAE4)
-val InfoBorderDark = Color(0xFF293D4B)
-val InfoIconLight = Color(0xFF335C75)
-val InfoIconDark = Color(0xFF82AFCB)
-val InfoTextLight = Color(0xFF244559)
-val InfoTextDark = Color(0xFFC6DFEE)
-
-// Semantic Status Tokens: Alert / Blind Spots / Error (Muted Terracotta Rose)
-val AlertContainerLight = Color(0xFFF9ECEA)
-val AlertContainerDark = Color(0xFF2C1917)
-val AlertBadgeLight = Color(0xFFF2DCD8)
-val AlertBadgeDark = Color(0xFF3B211E)
-val AlertBorderLight = Color(0xFFE3BFB8)
-val AlertBorderDark = Color(0xFF5C312C)
-val AlertTextLight = Color(0xFFA83228)
-val AlertTextDark = Color(0xFFE78A80)
-val AlertStrongTextLight = Color(0xFF7A2018)
-val AlertStrongTextDark = Color(0xFFF5BDB6)
-val AlertSubtitleLight = Color(0xFF932920)
-val AlertSubtitleDark = Color(0xFFEE9E95)
+// Semantic Status Tokens: Alert / Blind Spots / Error (Restrained Monochrome + Muted Clay)
+val AlertContainerLight = Color(0xFFF3ECEB)
+val AlertContainerDark = Color(0xFF1F1616)
+val AlertBadgeLight = Color(0xFFE8DDDB)
+val AlertBadgeDark = Color(0xFF2A1D1C)
+val AlertBorderLight = Color(0xFFDCC9C6)
+val AlertBorderDark = Color(0xFF3A2725)
+val AlertTextLight = Color(0xFF8E413B)
+val AlertTextDark = Color(0xFFD9958E)
+val AlertStrongTextLight = Color(0xFF6B2E29)
+val AlertStrongTextDark = Color(0xFFE8BBB6)
+val AlertSubtitleLight = Color(0xFF7D3B35)
+val AlertSubtitleDark = Color(0xFFC98780)
 
 // Radar, Overlays & Avatar Tokens
-val RadarDashedLight = Color(0xFF6B6860)
-val RadarDashedDark = Color(0xFF9A958B)
-val RadarLegendDashedLight = Color(0xFF7D796F)
-val RadarLegendDashedDark = Color(0xFF9A958B)
-val RadarVertexRingLight = Color(0xFFFFFFFF)
-val RadarVertexRingDark = Color(0xFF1B1C19)
-val ScrimLight = Color(0x6B121311)
-val ScrimDark = Color(0xAD090A08)
-val IconChipBgLight = Color(0x0D1B1B18)
-val IconChipBgDark = Color(0x17F2EFE9)
-val AvatarWarmBgLight = Color(0xFFEFE3D0)
-val AvatarWarmBgDark = Color(0xFF31281E)
-val AvatarWarmFgLight = Color(0xFF5D462F)
-val AvatarWarmFgDark = Color(0xFFE8D5BD)
+val RadarDashedLight = TextSecondaryLight
+val RadarDashedDark = TextSecondaryDark
+val RadarLegendDashedLight = TextTertiaryLight
+val RadarLegendDashedDark = TextSecondaryDark
+val RadarVertexRingLight = SurfaceCardLight
+val RadarVertexRingDark = SurfaceCardDark
+val ScrimLight = Color(0x660F100E)
+val ScrimDark = Color(0xBA000000)
+val IconChipBgLight = SurfaceVariantLight
+val IconChipBgDark = SurfaceVariantDark
+val AvatarWarmBgLight = SurfaceContainerHighLight
+val AvatarWarmBgDark = SurfaceContainerHighDark
+val AvatarWarmFgLight = TextPrimaryLight
+val AvatarWarmFgDark = TextPrimaryDark
 
-// Editorial Login & Email Auth Tokens (Theme-Aware Light & Dark)
-val LoginEditorialCanvasLight = Color(0xFFFAF8F4)
-val LoginEditorialSquareLight = Color(0xFFEFECE3)
-val LoginEditorialInkLight = Color(0xFF1B1B18)
-val LoginEditorialOnInkLight = Color(0xFFFAF8F4)
-val LoginEditorialMutedLight = Color(0xFF736F66)
+// Editorial Login & Email Auth Tokens (Monochrome Mirror Light & Dark)
+val LoginEditorialCanvasLight = CanvasBackgroundLight
+val LoginEditorialSquareLight = SurfaceVariantLight
+val LoginEditorialInkLight = TextPrimaryLight
+val LoginEditorialOnInkLight = CanvasBackgroundLight
+val LoginEditorialMutedLight = TextSecondaryLight
 
-val LoginEditorialCanvasDark = Color(0xFF121311)
-val LoginEditorialSquareDark = Color(0xFF1C1D19)
-val LoginEditorialInkDark = Color(0xFFF2EFE9)
-val LoginEditorialOnInkDark = Color(0xFF161714)
-val LoginEditorialMutedDark = Color(0xFF9A958A)
+val LoginEditorialCanvasDark = CanvasBackgroundDark
+val LoginEditorialSquareDark = SurfaceCardDark
+val LoginEditorialInkDark = TextPrimaryDark
+val LoginEditorialOnInkDark = CanvasBackgroundDark
+val LoginEditorialMutedDark = TextSecondaryDark
 
 val GoogleBrandBlue = Color(0xFF4285F4)
 val GoogleBrandGreen = Color(0xFF34A853)

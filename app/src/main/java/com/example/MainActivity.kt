@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.data.AppThemeMode
 import com.example.data.BalanceRepository
 import com.example.ui.AppScreenState
+import com.example.ui.HomeTab
 import com.example.ui.MainViewModel
 import com.example.ui.screens.BirthDateScreen
 import com.example.ui.screens.EmailAuthScreen
@@ -49,6 +50,18 @@ class MainActivity : ComponentActivity() {
 
   companion object {
     const val EXTRA_TARGET_TAB = "extra_target_tab"
+    const val EXTRA_TARGET_DESTINATION = "extra_target_destination"
+
+    internal fun resolveTargetTabFromIntent(intent: Intent?): HomeTab? {
+      val destinationName = intent?.getStringExtra(EXTRA_TARGET_DESTINATION)
+      val explicitTab = destinationName?.let { raw ->
+        HomeTab.entries.firstOrNull { it.name == raw }
+      }
+      if (explicitTab != null) return explicitTab
+
+      val legacyTab = intent?.getIntExtra(EXTRA_TARGET_TAB, -1) ?: -1
+      return HomeTab.fromLegacyIndexOrNull(legacyTab)
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,18 +109,16 @@ class MainActivity : ComponentActivity() {
     super.onResume()
     val appCtx = applicationContext
     lifecycleScope.launch(Dispatchers.IO) {
-      BalanceRepository(appCtx).refreshDayIfNeeded()
-      EquilibrioWidgetUpdater.requestUpdate(appCtx)
+      runCatching { BalanceRepository(appCtx).refreshDayIfNeeded() }
+      runCatching { EquilibrioWidgetUpdater.requestUpdate(appCtx) }
     }
   }
 
   private fun applyTargetTabFromIntent(intent: Intent?) {
-    val targetTab = intent?.getIntExtra(EXTRA_TARGET_TAB, -1) ?: -1
-    if (targetTab in 0..4) {
-      viewModel.selectHomeTab(targetTab)
-      if (viewModel.uiState.value !is AppScreenState.Home) {
-        viewModel.backToHomeFromReport()
-      }
+    val targetTab = resolveTargetTabFromIntent(intent) ?: return
+    viewModel.selectHomeTab(targetTab)
+    if (viewModel.uiState.value !is AppScreenState.Home) {
+      viewModel.backToHomeFromReport()
     }
   }
 }
@@ -197,7 +208,11 @@ fun EquilibrioApp(viewModel: MainViewModel) {
 
       is AppScreenState.Report -> {
         BackHandler {
-          viewModel.backToHomeFromReport()
+          if (state.isProfileCompleted) {
+            viewModel.backToHomeFromReport()
+          } else {
+            viewModel.retakeAssessment()
+          }
         }
 
         ReportScreen(

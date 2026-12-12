@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,12 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.ui.components.bouncyClick
 import com.example.ui.components.bouncyScale
@@ -61,14 +57,26 @@ fun ProfilePhotoScreen(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  var selectedUri by remember { mutableStateOf<Uri?>(currentPhotoUri?.let { Uri.parse(it) }) }
+  var selectedUri by remember {
+    mutableStateOf<Uri?>(currentPhotoUri?.let { raw -> runCatching { Uri.parse(raw) }.getOrNull() })
+  }
+  var imageLoadFailed by remember { mutableStateOf(false) }
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
   ) { uri: Uri? ->
     if (uri != null) {
       selectedUri = uri
+      imageLoadFailed = false
       onPhotoSelected(uri.toString())
+    }
+  }
+
+  val launchPicker = {
+    runCatching {
+      photoPickerLauncher.launch(
+        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+      )
     }
   }
 
@@ -88,7 +96,6 @@ fun ProfilePhotoScreen(
       Text(
         text = "Foto de perfil",
         style = MaterialTheme.typography.displayMedium.copy(
-          fontSize = 28.sp,
           fontWeight = FontWeight.Bold
         ),
         color = eqColors.textPrimary
@@ -104,27 +111,22 @@ fun ProfilePhotoScreen(
 
       Spacer(modifier = Modifier.height(48.dp))
 
-      // Circular Photo Frame with Refined Material 3 Tonal Surface (No more harsh orange)
+      // Circular Photo Frame with Monochrome Tonal Surface
       Box(
         modifier = Modifier
           .size(170.dp)
-          .shadow(6.dp, CircleShape)
           .clip(CircleShape)
-          .background(eqColors.surfaceVariant)
-          .border(3.dp, eqColors.accentPrimary.copy(alpha = 0.35f), CircleShape)
-          .bouncyClick {
-            photoPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-          }
+          .background(eqColors.surfaceCard)
+          .bouncyClick { launchPicker() }
           .testTag("circular_profile_avatar"),
         contentAlignment = Alignment.Center
       ) {
-        if (selectedUri != null) {
+        if (selectedUri != null && !imageLoadFailed) {
           AsyncImage(
             model = selectedUri,
             contentDescription = "Foto de perfil",
             contentScale = ContentScale.Crop,
+            onError = { imageLoadFailed = true },
             modifier = Modifier.fillMaxSize()
           )
         } else {
@@ -152,34 +154,40 @@ fun ProfilePhotoScreen(
           modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(10.dp)
-            .size(36.dp)
+            .size(38.dp)
             .clip(CircleShape)
-            .background(eqColors.accentPrimary)
-            .border(2.dp, eqColors.surfaceCard, CircleShape),
+            .background(eqColors.surfaceElevated),
           contentAlignment = Alignment.Center
         ) {
-          Icon(
-            imageVector = Icons.Default.CameraAlt,
-            contentDescription = null,
-            tint = eqColors.onAccentPrimary,
-            modifier = Modifier.size(18.dp)
-          )
+          Box(
+            modifier = Modifier
+              .size(32.dp)
+              .clip(CircleShape)
+              .background(eqColors.accentPrimary),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.CameraAlt,
+              contentDescription = null,
+              tint = eqColors.onAccentPrimary,
+              modifier = Modifier.size(16.dp)
+            )
+          }
         }
       }
 
       Spacer(modifier = Modifier.height(28.dp))
 
       val galleryBtnInteraction = rememberBounceInteractionSource()
-      OutlinedButton(
-        onClick = {
-          photoPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-          )
-        },
+      Button(
+        onClick = { launchPicker() },
         interactionSource = galleryBtnInteraction,
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, eqColors.border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = eqColors.textPrimary),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = eqColors.surfaceCard,
+          contentColor = eqColors.textPrimary
+        ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
           .bouncyScale(galleryBtnInteraction)
           .testTag("btn_pick_gallery")
@@ -213,6 +221,7 @@ fun ProfilePhotoScreen(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
         ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
           .fillMaxWidth()
           .height(54.dp)
@@ -234,14 +243,17 @@ fun ProfilePhotoScreen(
       Spacer(modifier = Modifier.height(10.dp))
 
       val skipInteraction = rememberBounceInteractionSource()
-      OutlinedButton(
+      Button(
         onClick = {
           onContinue(null)
         },
         interactionSource = skipInteraction,
         shape = RoundedCornerShape(18.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, eqColors.border.copy(alpha = 0.5f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = eqColors.textSecondary),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = eqColors.surfaceCard,
+          contentColor = eqColors.textSecondary
+        ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
           .fillMaxWidth()
           .height(48.dp)

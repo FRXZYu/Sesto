@@ -4,13 +4,16 @@ package com.example.domain
  * Resumen de cómo se ha sentido la persona con las acciones completadas.
  */
 data class HelpfulnessSummary(
-  val helpfulCount: Int,
-  val neutralCount: Int,
-  val heavyCount: Int,
-  val helpfulByDimension: Map<Int, Int>,
-  val helpfulMissionIds: Set<String>,
-  val heavyMissionIds: Set<String>
+  val helpfulCount: Int = 0,
+  val neutralCount: Int = 0,
+  val heavyCount: Int = 0,
+  val helpfulByDimension: Map<Int, Int> = emptyMap(),
+  val helpfulMissionIds: Set<String> = emptySet(),
+  val heavyMissionIds: Set<String> = emptySet()
 ) {
+  companion object {
+    val EMPTY = HelpfulnessSummary()
+  }
   val totalRated: Int get() = helpfulCount + neutralCount + heavyCount
 }
 

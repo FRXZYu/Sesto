@@ -17,13 +17,13 @@ object LifeAnalysisEngine {
     previousScores: Map<Int, Int>? = null
   ): AssessmentReport {
     val dimensions = DimensionsProvider.dimensions
-    val validScores = dimensions.associate { it.index to (scores[it.index] ?: 5) }
+    val validScores = dimensions.associate { it.index to (scores[it.index] ?: 5).coerceIn(1, 10) }
 
     val scoreValues = validScores.values.toList()
     val averageScore = scoreValues.average().toFloat()
 
     val validPrevScores = previousScores?.let { prev ->
-      dimensions.associate { it.index to (prev[it.index] ?: 5) }
+      dimensions.associate { it.index to (prev[it.index] ?: 5).coerceIn(1, 10) }
     }
     val previousAverage = validPrevScores?.values?.toList()?.average()?.toFloat()
 
@@ -35,13 +35,13 @@ object LifeAnalysisEngine {
 
     val variance = scoreValues.map { (it - averageScore).toDouble().pow(2) }.average()
     val stdDev = sqrt(variance).toFloat()
-    val harmony = ((1f - (stdDev / 4.5f).coerceIn(0f, 0.85f)) * 100).toInt()
+    val harmony = ((1f - (stdDev / 4.5f).coerceIn(0f, 0.85f)) * 100).toInt().coerceIn(0, 100)
 
     val highestIndex = validScores.maxByOrNull { it.value }?.key ?: 0
     val lowestIndex = validScores.minByOrNull { it.value }?.key ?: 1
 
-    val highestDim = dimensions.firstOrNull { it.index == highestIndex } ?: dimensions[0]
-    val lowestDim = dimensions.firstOrNull { it.index == lowestIndex } ?: dimensions[1]
+    val highestDim = dimensions.firstOrNull { it.index == highestIndex } ?: dimensions.first()
+    val lowestDim = dimensions.firstOrNull { it.index == lowestIndex } ?: dimensions.getOrElse(1) { dimensions.first() }
 
     val autoScore = validScores[0] ?: 5
     val ejerScore = validScores[1] ?: 5

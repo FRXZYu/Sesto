@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="equilibrio_canvas">#FFF6F4EF</color>
+    <color name="equilibrio_canvas">#FFFAF8F3</color>
     <color name="equilibrio_surface_card">#FFFFFFFF</color>
-    <color name="equilibrio_border">#FFDED9CE</color>
-    <color name="equilibrio_text_primary">#FF1B1B18</color>
-    <color name="equilibrio_text_secondary">#FF59564E</color>
-    <color name="equilibrio_accent_flame">#FFC97A1E</color>
+    <color name="equilibrio_border">#FFE6E3DC</color>
+    <color name="equilibrio_text_primary">#FF141412</color>
+    <color name="equilibrio_text_secondary">#FF5A5751</color>
+    <color name="equilibrio_accent_flame">#FF7FA88F</color>
 
-    <color name="equilibrio_widget_bg">#FFF6F4EF</color>
-    <color name="equilibrio_widget_hex_grid">#FFD6D1C5</color>
-    <color name="equilibrio_widget_hex_fill">#281F2421</color>
-    <color name="equilibrio_widget_hex_stroke">#FF1F2421</color>
-    <color name="equilibrio_widget_streak_pill_bg">#FFF8F1E4</color>
-    <color name="equilibrio_widget_streak_text">#FF825114</color>
+    <color name="equilibrio_widget_bg">#FFFAF8F3</color>
+    <color name="equilibrio_widget_hex_grid">#FFE6E3DC</color>
+    <color name="equilibrio_widget_hex_fill">#2B7FA88F</color>
+    <color name="equilibrio_widget_hex_stroke">#FF141412</color>
+    <color name="equilibrio_widget_streak_pill_bg">#FFE7EFEA</color>
+    <color name="equilibrio_widget_streak_text">#FF426A52</color>
 </resources>

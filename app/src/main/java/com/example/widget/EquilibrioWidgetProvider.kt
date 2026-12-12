@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
 import com.example.data.BalanceRepository
+import com.example.ui.HomeTab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -130,7 +131,8 @@ class EquilibrioWidgetProvider : AppWidgetProvider() {
       views.setTextViewText(R.id.widget_streak_text, snapshot.streakLabel)
 
       val tapIntent = Intent(context, MainActivity::class.java).apply {
-        putExtra(MainActivity.EXTRA_TARGET_TAB, 2)
+        putExtra(MainActivity.EXTRA_TARGET_TAB, HomeTab.HOY.index)
+        putExtra(MainActivity.EXTRA_TARGET_DESTINATION, HomeTab.HOY.name)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or
           Intent.FLAG_ACTIVITY_CLEAR_TOP or
           Intent.FLAG_ACTIVITY_SINGLE_TOP

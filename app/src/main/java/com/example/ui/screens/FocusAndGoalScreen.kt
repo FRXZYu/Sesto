@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,7 +96,6 @@ fun FocusAndGoalScreen(
       Text(
         text = "Tu Enfoque y Propósito",
         style = MaterialTheme.typography.displayMedium.copy(
-          fontSize = 27.sp,
           fontWeight = FontWeight.Bold
         ),
         color = eqColors.textPrimary
@@ -162,9 +160,8 @@ fun FocusAndGoalScreen(
               }
             },
             interactionSource = interaction,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = bg,
-            border = BorderStroke(1.dp, if (isSelected) eqColors.accentPrimary else eqColors.border),
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .bouncyScale(interaction, scaleDown = 0.94f)
@@ -227,7 +224,7 @@ fun FocusAndGoalScreen(
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-          .clip(RoundedCornerShape(10.dp))
+          .clip(RoundedCornerShape(12.dp))
           .background(eqColors.surfaceVariant)
           .padding(horizontal = 10.dp, vertical = 6.dp)
       ) {
@@ -255,10 +252,10 @@ fun FocusAndGoalScreen(
         maxLines = 4,
         shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = eqColors.surfaceCard,
+          focusedContainerColor = eqColors.surfaceVariant,
           unfocusedContainerColor = eqColors.surfaceCard,
-          focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border,
+          focusedBorderColor = Color.Transparent,
+          unfocusedBorderColor = Color.Transparent,
           focusedTextColor = eqColors.textPrimary,
           unfocusedTextColor = eqColors.textPrimary,
           cursorColor = eqColors.accentPrimary
@@ -284,6 +281,7 @@ fun FocusAndGoalScreen(
         containerColor = eqColors.accentPrimary,
         contentColor = eqColors.onAccentPrimary
       ),
+      elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
       modifier = Modifier
         .fillMaxWidth()
         .height(54.dp)

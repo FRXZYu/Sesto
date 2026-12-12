@@ -14,9 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -196,8 +194,6 @@ fun ReportScreen(
           Surface(
             shape = RoundedCornerShape(26.dp),
             color = eqColors.surfaceCard,
-            border = BorderStroke(1.dp, eqColors.border),
-            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(
@@ -388,6 +384,7 @@ fun ReportScreen(
           },
           interactionSource = continueFooterInteraction,
           shape = RoundedCornerShape(18.dp),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
           colors = ButtonDefaults.buttonColors(
             containerColor = eqColors.accentPrimary,
             contentColor = eqColors.onAccentPrimary
@@ -447,10 +444,9 @@ private fun ReportCompactHeader(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = "Estadística Hexagonal",
-        style = MaterialTheme.typography.headlineSmall.copy(
-          fontWeight = FontWeight.Bold,
-          fontSize = 22.sp,
-          letterSpacing = (-0.4).sp
+        style = MaterialTheme.typography.titleLarge.copy(
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 20.sp
         ),
         color = eqColors.textPrimary,
         maxLines = 1,
@@ -477,9 +473,8 @@ private fun ReportCompactHeader(
       Surface(
         onClick = onRetake,
         interactionSource = retakeInteraction,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = eqColors.surfaceCard,
-        border = BorderStroke(1.dp, eqColors.border),
         modifier = Modifier
           .minimumInteractiveComponentSize()
           .size(42.dp)
@@ -499,7 +494,8 @@ private fun ReportCompactHeader(
       Button(
         onClick = onContinue,
         interactionSource = continueInteraction,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         colors = ButtonDefaults.buttonColors(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
@@ -523,9 +519,8 @@ private fun ReportCompactHeader(
 private fun WisdomQuoteCard(quote: String, author: String) {
   val eqColors = MaterialTheme.equilibrioColors
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(
@@ -584,8 +579,8 @@ private fun ReportDeckSwitcher(
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   Surface(
-    shape = RoundedCornerShape(16.dp),
-    color = eqColors.surfaceVariant.copy(alpha = 0.9f),
+    shape = RoundedCornerShape(18.dp),
+    color = eqColors.surfaceVariant,
     modifier = Modifier.fillMaxWidth()
   ) {
     Row(
@@ -613,7 +608,6 @@ private fun ReportDeckSwitcher(
           interactionSource = interaction,
           shape = RoundedCornerShape(12.dp),
           color = bg,
-          shadowElevation = if (selected) 1.dp else 0.dp,
           modifier = Modifier
             .weight(1f)
             .height(38.dp)
@@ -643,9 +637,8 @@ private fun MinimalArchetypeCard(
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   Surface(
-    shape = RoundedCornerShape(24.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(
@@ -679,7 +672,7 @@ private fun MinimalArchetypeCard(
 
         Surface(
           color = eqColors.surfaceVariant,
-          shape = RoundedCornerShape(10.dp)
+          shape = RoundedCornerShape(12.dp)
         ) {
           Text(
             text = "${report.harmonyPercentage}% Armonía",
@@ -692,10 +685,7 @@ private fun MinimalArchetypeCard(
 
       Text(
         text = report.archetypeTitle,
-        style = MaterialTheme.typography.titleLarge.copy(
-          fontSize = 20.sp,
-          fontWeight = FontWeight.Bold
-        ),
+        style = MaterialTheme.typography.titleLarge,
         color = eqColors.textPrimary
       )
 
@@ -709,7 +699,7 @@ private fun MinimalArchetypeCard(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(14.dp))
+          .clip(RoundedCornerShape(12.dp))
           .background(eqColors.surfaceVariant)
           .padding(12.dp)
       ) {
@@ -793,7 +783,7 @@ private fun KpiMiniCard(
     onClick = { onClick?.invoke() },
     enabled = onClick != null,
     interactionSource = interaction,
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(12.dp),
     color = eqColors.surfaceVariant,
     modifier = modifier.then(
       if (onClick != null) Modifier.bouncyScale(interaction, scaleDown = 0.94f) else Modifier
@@ -880,7 +870,6 @@ private fun ReportFilterPill(
     interactionSource = interaction,
     shape = RoundedCornerShape(12.dp),
     color = bg,
-    border = BorderStroke(1.dp, if (selected) eqColors.accentPrimary else eqColors.border),
     modifier = modifier
       .height(36.dp)
       .bouncyScale(interaction, scaleDown = 0.94f)
@@ -914,17 +903,9 @@ private fun InPlaceDiagnosticExplorerCard(
   val prevInteraction = rememberBounceInteractionSource()
   val nextInteraction = rememberBounceInteractionSource()
 
-  val dimAccent = eqColors.dimensionColor(diagnostic.dimension.index)
-  val accentBorder by animateColorAsState(
-    targetValue = dimAccent.copy(alpha = 0.35f),
-    animationSpec = tween(320),
-    label = "diag_card_border"
-  )
-
   Surface(
-    shape = RoundedCornerShape(24.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, accentBorder),
     modifier = Modifier
       .fillMaxWidth()
       .testTag("diagnostic_card_${diagnostic.dimension.index}")
@@ -986,7 +967,7 @@ private fun InPlaceDiagnosticExplorerCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                       color = if (delta > 0) eqColors.successBadge else eqColors.alertBadge,
-                      shape = RoundedCornerShape(8.dp)
+                      shape = RoundedCornerShape(12.dp)
                     ) {
                       Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1098,9 +1079,8 @@ private fun InPlaceDiagnosticExplorerCard(
           Surface(
             onClick = { onSelectSubTab(subTab) },
             interactionSource = subInteraction,
-            shape = RoundedCornerShape(9.dp),
+            shape = RoundedCornerShape(12.dp),
             color = subBg,
-            shadowElevation = if (selected) 1.dp else 0.dp,
             modifier = Modifier
               .weight(1f)
               .height(32.dp)
@@ -1143,7 +1123,7 @@ private fun InPlaceDiagnosticExplorerCard(
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .clip(RoundedCornerShape(14.dp))
+                  .clip(RoundedCornerShape(12.dp))
                   .background(eqColors.surfaceVariant)
                   .padding(12.dp)
               ) {
@@ -1182,7 +1162,7 @@ private fun InPlaceDiagnosticExplorerCard(
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(eqColors.surfaceVariant)
                 .padding(14.dp)
             ) {
@@ -1222,13 +1202,8 @@ private fun InPlaceDiagnosticExplorerCard(
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(actionAccent.copy(alpha = 0.08f))
-                .border(
-                  1.dp,
-                  actionAccent.copy(alpha = 0.25f),
-                  RoundedCornerShape(16.dp)
-                )
+                .clip(RoundedCornerShape(18.dp))
+                .background(eqColors.secondaryContainer)
                 .padding(14.dp)
             ) {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1280,13 +1255,11 @@ private fun InPlacePatternPagerCard(
   val prevInteraction = rememberBounceInteractionSource()
   val nextInteraction = rememberBounceInteractionSource()
 
-  val borderColor = if (insight.isAlert) eqColors.alertBorder else eqColors.border
   val bgTint = if (insight.isAlert) eqColors.alertContainer else eqColors.surfaceCard
 
   Surface(
-    shape = RoundedCornerShape(24.dp),
+    shape = RoundedCornerShape(26.dp),
     color = bgTint,
-    border = BorderStroke(1.dp, borderColor),
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(
@@ -1404,7 +1377,7 @@ private fun InPlacePatternPagerCard(
           Box(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(14.dp))
+              .clip(RoundedCornerShape(12.dp))
               .background(if (item.isAlert) eqColors.surfaceCard else eqColors.surfaceVariant)
               .padding(12.dp)
           ) {
@@ -1437,9 +1410,8 @@ private fun EmptyFilterCard(onResetFilter: () -> Unit) {
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
     modifier = Modifier.fillMaxWidth()
   ) {
     Row(
@@ -1483,9 +1455,8 @@ private fun EmptyFilterCard(onResetFilter: () -> Unit) {
 private fun EmptyPatternsMinimalCard() {
   val eqColors = MaterialTheme.equilibrioColors
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
     modifier = Modifier.fillMaxWidth()
   ) {
     Row(

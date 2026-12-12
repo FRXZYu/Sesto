@@ -14,13 +14,14 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.ui.HomeTab
 
 object NotificationHelper {
   const val CHANNEL_DAILY_REMINDER = "equilibrio_daily_reminder"
   const val CHANNEL_STREAK_GUARDIAN = "equilibrio_streak_guardian"
   const val NOTIFICATION_ID_DAILY = 1001
   const val NOTIFICATION_ID_STREAK_GUARDIAN = 1002
-  const val TARGET_TAB_HOY = 2
+  val TARGET_TAB_HOY = HomeTab.HOY.index
 
   fun hasNotificationPermission(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -68,6 +69,7 @@ object NotificationHelper {
   fun buildHoyPendingIntent(context: Context, requestCode: Int): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).apply {
       putExtra(MainActivity.EXTRA_TARGET_TAB, TARGET_TAB_HOY)
+      putExtra(MainActivity.EXTRA_TARGET_DESTINATION, HomeTab.HOY.name)
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or
         Intent.FLAG_ACTIVITY_CLEAR_TOP or
         Intent.FLAG_ACTIVITY_SINGLE_TOP

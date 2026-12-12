@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -47,6 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.ui.theme.equilibrioColors
 import kotlinx.coroutines.delay
 
@@ -115,29 +121,40 @@ fun LoadingScreen(
         .scale(entranceScale.value)
         .alpha(entranceAlpha.value)
     ) {
+      val orbitComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.lottie_calm_orbit)
+      )
+
       Surface(
         shape = CircleShape,
-        color = eqColors.accentPrimary.copy(alpha = 0.08f),
+        color = eqColors.surfaceCard,
         modifier = Modifier
-          .size(72.dp)
+          .size(96.dp)
           .scale(iconPulse)
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = Icons.Outlined.AutoAwesome,
-            contentDescription = null,
-            tint = eqColors.accentPrimary,
-            modifier = Modifier.size(34.dp)
-          )
+          if (orbitComposition != null) {
+            LottieAnimation(
+              composition = orbitComposition,
+              iterations = LottieConstants.IterateForever,
+              modifier = Modifier.size(84.dp)
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Outlined.AutoAwesome,
+              contentDescription = null,
+              tint = eqColors.accentPrimary,
+              modifier = Modifier.size(34.dp)
+            )
+          }
         }
       }
 
       Spacer(modifier = Modifier.height(28.dp))
 
       Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         color = eqColors.surfaceCard,
-        tonalElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(
@@ -155,7 +172,7 @@ fun LoadingScreen(
             text = message,
             style = MaterialTheme.typography.titleMedium.copy(
               fontWeight = FontWeight.SemiBold,
-              lineHeight = 24.sp
+              lineHeight = 22.sp
             ),
             color = eqColors.textPrimary,
             textAlign = TextAlign.Center
@@ -163,16 +180,17 @@ fun LoadingScreen(
         }
       }
 
-      Spacer(modifier = Modifier.height(28.dp))
+      Spacer(modifier = Modifier.height(24.dp))
 
       LinearProgressIndicator(
         progress = { progressAnim.value },
         color = eqColors.accentPrimary,
-        trackColor = eqColors.accentPrimary.copy(alpha = 0.14f),
+        trackColor = eqColors.surfaceVariant,
         strokeCap = StrokeCap.Round,
         modifier = Modifier
           .width(160.dp)
           .height(5.dp)
+          .clip(CircleShape)
       )
     }
   }

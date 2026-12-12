@@ -42,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,11 +75,12 @@ fun QuestionnaireScreen(
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val dimensions = DimensionsProvider.dimensions
-  val dimension = dimensions[currentStep]
-  val dimensionAccent = eqColors.dimensionColor(currentStep)
-  val currentScore = scores[currentStep] ?: 7
+  val safeStep = currentStep.coerceIn(0, dimensions.lastIndex)
+  val dimension = dimensions.getOrElse(safeStep) { dimensions.first() }
+  val dimensionAccent = eqColors.dimensionColor(safeStep)
+  val currentScore = scores[safeStep] ?: 7
   val totalSteps = dimensions.size
-  val isLastStep = currentStep == totalSteps - 1
+  val isLastStep = safeStep == totalSteps - 1
 
   val progress = (currentStep + 1f) / totalSteps
   val animatedProgress by animateFloatAsState(
@@ -136,9 +136,9 @@ fun QuestionnaireScreen(
       modifier = Modifier
         .fillMaxWidth()
         .height(6.dp)
-        .clip(RoundedCornerShape(3.dp)),
+        .clip(CircleShape),
       color = eqColors.accentPrimary,
-      trackColor = eqColors.border,
+      trackColor = eqColors.surfaceVariant,
       strokeCap = StrokeCap.Round
     )
 
@@ -151,9 +151,7 @@ fun QuestionnaireScreen(
         .fillMaxWidth()
         .verticalScroll(scrollState),
       shape = RoundedCornerShape(26.dp),
-      color = eqColors.surfaceCard,
-      border = androidx.compose.foundation.BorderStroke(1.dp, eqColors.border),
-      shadowElevation = 2.dp
+      color = eqColors.surfaceCard
     ) {
       Column(
         modifier = Modifier
@@ -198,13 +196,13 @@ fun QuestionnaireScreen(
             },
             label = "question_text_fade"
           ) { stepIndex ->
-            val curDim = dimensions[stepIndex]
+            val curDim = dimensions.getOrElse(stepIndex.coerceIn(0, dimensions.lastIndex)) { dimensions.first() }
             Column {
               Text(
                 text = curDim.question,
-                style = MaterialTheme.typography.displayMedium.copy(
-                  fontSize = 24.sp,
-                  lineHeight = 32.sp
+                style = MaterialTheme.typography.titleLarge.copy(
+                  fontWeight = FontWeight.Bold,
+                  lineHeight = 28.sp
                 ),
                 color = eqColors.textPrimary,
                 modifier = Modifier.testTag("question_text")
@@ -237,7 +235,7 @@ fun QuestionnaireScreen(
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .clip(RoundedCornerShape(14.dp))
+                  .clip(RoundedCornerShape(12.dp))
                   .background(eqColors.surfaceVariant)
                   .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -317,14 +315,15 @@ fun QuestionnaireScreen(
     ) {
       if (currentStep > 0) {
         val prevInteraction = rememberBounceInteractionSource()
-        OutlinedButton(
+        Button(
           onClick = onPrevious,
           interactionSource = prevInteraction,
           shape = RoundedCornerShape(18.dp),
-          colors = ButtonDefaults.outlinedButtonColors(
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.surfaceCard,
             contentColor = eqColors.textPrimary
           ),
-          border = androidx.compose.foundation.BorderStroke(1.dp, eqColors.border),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
           modifier = Modifier
             .weight(0.35f)
             .height(54.dp)
@@ -350,6 +349,7 @@ fun QuestionnaireScreen(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
         ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
           .weight(if (currentStep > 0) 0.65f else 1f)
           .height(54.dp)

@@ -63,8 +63,8 @@ fun NameInputScreen(
       Spacer(modifier = Modifier.height(24.dp))
 
       Surface(
-        color = eqColors.accentPrimary.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(14.dp),
+        color = eqColors.surfaceCard,
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.size(52.dp)
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -82,7 +82,6 @@ fun NameInputScreen(
       Text(
         text = "¿Cómo te llamas?",
         style = MaterialTheme.typography.displayMedium.copy(
-          fontSize = 28.sp,
           fontWeight = FontWeight.Bold
         ),
         color = eqColors.textPrimary
@@ -105,10 +104,10 @@ fun NameInputScreen(
         singleLine = true,
         shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = eqColors.surfaceCard,
+          focusedContainerColor = eqColors.surfaceVariant,
           unfocusedContainerColor = eqColors.surfaceCard,
-          focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border,
+          focusedBorderColor = Color.Transparent,
+          unfocusedBorderColor = Color.Transparent,
           focusedTextColor = eqColors.textPrimary,
           unfocusedTextColor = eqColors.textPrimary,
           cursorColor = eqColors.accentPrimary
@@ -131,6 +130,7 @@ fun NameInputScreen(
         containerColor = eqColors.accentPrimary,
         contentColor = eqColors.onAccentPrimary
       ),
+      elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
       modifier = Modifier
         .fillMaxWidth()
         .height(54.dp)

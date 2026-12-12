@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppThemeMode
 import com.example.data.AssessmentRepository
@@ -16,6 +17,7 @@ import com.example.data.db.MissionEntity
 import com.example.data.db.StreakFreezeEntity
 import com.example.model.UserProfile
 import com.example.ui.AppScreenState
+import com.example.ui.HomeTab
 import com.example.ui.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -429,18 +431,138 @@ class NavigationFlowTest {
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     assertTrue(viewModel.uiState.value is AppScreenState.Home)
 
-    // User switches to Habilidades (tab 1) or Misiones (tab 0) and opens Estadística Hexagonal
-    viewModel.selectHomeTab(1)
-    assertEquals(1, viewModel.selectedHomeTab.value)
+    // User switches to Logros (tab 2) and opens Estadística Hexagonal
+    viewModel.selectHomeTab(HomeTab.LOGROS.index)
+    assertEquals(2, viewModel.selectedHomeTab.value)
 
     viewModel.openDetailedReportFromHome()
     val reportState = viewModel.uiState.value
     assertTrue(reportState is AppScreenState.Report)
     assertEquals(true, (reportState as AppScreenState.Report).isProfileCompleted)
 
-    // Returning from Report goes back to Home on tab 1 without forcing profile setup
+    // Returning from Report goes back to Home on tab 2 without forcing profile setup
     viewModel.continueFromReport()
     assertTrue(viewModel.uiState.value is AppScreenState.Home)
-    assertEquals(1, viewModel.selectedHomeTab.value)
+    assertEquals(2, viewModel.selectedHomeTab.value)
+  }
+
+  @Test
+  fun `four tabs navigation defaults to Hoy (0) and clamps between 0 and 3`() {
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
+    assertEquals(HomeTab.HOY.index, viewModel.selectedHomeTab.value)
+    assertEquals(0, viewModel.selectedHomeTab.value)
+    assertTrue(HomeTab.entries.none { it.name == "AREAS" })
+
+    viewModel.selectHomeTab(3)
+    assertEquals(HomeTab.SEMANA.index, viewModel.selectedHomeTab.value)
+
+    viewModel.selectHomeTab(4)
+    assertEquals(3, viewModel.selectedHomeTab.value)
+
+    viewModel.selectHomeTab(-2)
+    assertEquals(0, viewModel.selectedHomeTab.value)
+  }
+
+  @Test
+  fun `legacy tab indices translate accurately to 4 new destinations`() {
+    // 0 (Misiones) -> 1 (Explorar)
+    assertEquals(HomeTab.EXPLORAR, HomeTab.fromLegacyIndex(0))
+    // 1 (Habilidades) -> 2 (Logros)
+    assertEquals(HomeTab.LOGROS, HomeTab.fromLegacyIndex(1))
+    // 2 (Hoy) -> 0 (Hoy)
+    assertEquals(HomeTab.HOY, HomeTab.fromLegacyIndex(2))
+    // 3 (Plan) -> 3 (Semana)
+    assertEquals(HomeTab.SEMANA, HomeTab.fromLegacyIndex(3))
+    // 4 (Logros) -> 2 (Logros)
+    assertEquals(HomeTab.LOGROS, HomeTab.fromLegacyIndex(4))
+
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
+    val legacyToExpected = mapOf(
+      0 to 1,
+      1 to 2,
+      2 to 0,
+      3 to 3,
+      4 to 2
+    )
+    legacyToExpected.forEach { (legacyIndex, expectedNewIndex) ->
+      val legacyIntent = Intent(app, MainActivity::class.java).apply {
+        putExtra(MainActivity.EXTRA_TARGET_TAB, legacyIndex)
+      }
+      val resolved = MainActivity.resolveTargetTabFromIntent(legacyIntent)
+      assertEquals(expectedNewIndex, resolved?.index)
+
+      viewModel.selectLegacyHomeTab(legacyIndex)
+      assertEquals(expectedNewIndex, viewModel.selectedHomeTab.value)
+    }
+
+    // Nuevo deep-link explícito a Hoy (index 0) no debe confundirse con legacy 0 (Explorar)
+    val explicitHoyIntent = Intent(app, MainActivity::class.java).apply {
+      putExtra(MainActivity.EXTRA_TARGET_TAB, HomeTab.HOY.index)
+      putExtra(MainActivity.EXTRA_TARGET_DESTINATION, HomeTab.HOY.name)
+    }
+    assertEquals(HomeTab.HOY, MainActivity.resolveTargetTabFromIntent(explicitHoyIntent))
+  }
+
+  @Test
+  fun `out of range legacy intents and questionnaire or report indices clamp cleanly without throwing`() {
+    assertEquals(HomeTab.DEFAULT, HomeTab.fromLegacyIndex(99))
+    assertEquals(HomeTab.DEFAULT, HomeTab.fromLegacyIndex(-5))
+
+    val invalidIntent = Intent(app, MainActivity::class.java).apply {
+      putExtra(MainActivity.EXTRA_TARGET_TAB, 99)
+      putExtra(MainActivity.EXTRA_TARGET_DESTINATION, "AREAS_UNKNOWN")
+    }
+    assertEquals(null, MainActivity.resolveTargetTabFromIntent(invalidIntent))
+
+    repository.markSignedIn()
+    repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
+    val viewModel = MainViewModel(app, FakeCloudSyncGateway())
+
+    viewModel.selectDimensionInReport(-99)
+    val afterNegativeDim = viewModel.uiState.value as AppScreenState.Report
+    assertEquals(0, afterNegativeDim.selectedDimensionIndex)
+
+    viewModel.selectDimensionInReport(99)
+    val afterLargeDim = viewModel.uiState.value as AppScreenState.Report
+    assertEquals(5, afterLargeDim.selectedDimensionIndex)
+
+    viewModel.retakeAssessment()
+    viewModel.onScoreChanged(-1, 999)
+    viewModel.onScoreChanged(99, -50)
+    viewModel.previousQuestion()
+    val qState = viewModel.uiState.value as AppScreenState.Questionnaire
+    assertEquals(0, qState.currentStep)
+  }
+
+  @Test
+  fun `double tapping google login while cloud restore is active ignores duplicate restore`() = runBlocking {
+    var fetchCount = 0
+    val pendingFetch = kotlinx.coroutines.CompletableDeferred<Result<CloudUserBackup?>>()
+    val slowCloud = object : CloudSyncGateway {
+      override fun currentUserUid(context: Context): String? = "uid_double_tap"
+      override fun currentUserDisplayName(context: Context): String? = "Alex"
+      override fun currentUserEmail(context: Context): String? = "alex@ejemplo.com"
+      override fun currentUserPhotoUrl(context: Context): String? = null
+      override suspend fun fetchFullUserBackup(context: Context, uid: String): Result<CloudUserBackup?> {
+        fetchCount += 1
+        return pendingFetch.await()
+      }
+      override suspend fun restoreFullBackupToLocal(context: Context, backup: CloudUserBackup) {}
+      override suspend fun syncFullLocalStateToCloud(context: Context): Result<Unit> = Result.success(Unit)
+    }
+
+    val viewModel = MainViewModel(app, slowCloud)
+    viewModel.onContinueWithGoogle()
+    viewModel.onContinueWithGoogle()
+    assertEquals(1, fetchCount)
+    assertTrue((viewModel.uiState.value as AppScreenState.Login).isRestoring)
+
+    pendingFetch.complete(Result.failure(IllegalStateException("offline")))
+
+    val settled = withTimeout(5000) {
+      viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
+    }
+    assertTrue(settled is AppScreenState.Login)
+    assertEquals(1, fetchCount)
   }
 }

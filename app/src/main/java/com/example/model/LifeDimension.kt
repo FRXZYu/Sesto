@@ -9,12 +9,12 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.example.ui.theme.ColorAutoestima
-import com.example.ui.theme.ColorDescanso
-import com.example.ui.theme.ColorEjercicio
-import com.example.ui.theme.ColorExcelencia
-import com.example.ui.theme.ColorHobbies
-import com.example.ui.theme.ColorRelaciones
+import com.example.ui.theme.ColorDim0Dark
+import com.example.ui.theme.ColorDim1Dark
+import com.example.ui.theme.ColorDim2Dark
+import com.example.ui.theme.ColorDim3Dark
+import com.example.ui.theme.ColorDim4Dark
+import com.example.ui.theme.ColorDim5Dark
 
 enum class DimensionKey {
   AUTOESTIMA,
@@ -48,7 +48,7 @@ object DimensionsProvider {
       minLabel = "Dudas frecuentes e inseguridad",
       maxLabel = "Confianza plena y autoaceptación",
       icon = Icons.Outlined.EmojiPeople,
-      accentColor = ColorAutoestima
+      accentColor = ColorDim0Dark
     ),
     LifeDimension(
       index = 1,
@@ -59,7 +59,7 @@ object DimensionsProvider {
       minLabel = "Sedentarismo predominante",
       maxLabel = "Actividad física constante y vital",
       icon = Icons.Outlined.DirectionsRun,
-      accentColor = ColorEjercicio
+      accentColor = ColorDim1Dark
     ),
     LifeDimension(
       index = 2,
@@ -70,7 +70,7 @@ object DimensionsProvider {
       minLabel = "Cansancio frecuente o sueño ligero",
       maxLabel = "Recuperación profunda y energía matutina",
       icon = Icons.Outlined.NightlightRound,
-      accentColor = ColorDescanso
+      accentColor = ColorDim2Dark
     ),
     LifeDimension(
       index = 3,
@@ -81,7 +81,7 @@ object DimensionsProvider {
       minLabel = "Aislamiento o poco tiempo compartido",
       maxLabel = "Vínculos profundos, nutritivos y activos",
       icon = Icons.Outlined.Celebration,
-      accentColor = ColorRelaciones
+      accentColor = ColorDim3Dark
     ),
     LifeDimension(
       index = 4,
@@ -92,7 +92,7 @@ object DimensionsProvider {
       minLabel = "Sin tiempo para pasiones personales",
       maxLabel = "Espacio sagrado y recurrente de disfrute",
       icon = Icons.Outlined.Palette,
-      accentColor = ColorHobbies
+      accentColor = ColorDim4Dark
     ),
     LifeDimension(
       index = 5,
@@ -103,7 +103,7 @@ object DimensionsProvider {
       minLabel = "Desgaste o falta de motivación",
       maxLabel = "Dedicación total, orgullo y maestría",
       icon = Icons.Outlined.WorkspacePremium,
-      accentColor = ColorExcelencia
+      accentColor = ColorDim5Dark
     )
   )
 }

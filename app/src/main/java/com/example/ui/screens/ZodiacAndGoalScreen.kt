@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,8 +102,8 @@ fun ZodiacAndGoalScreen(
 
       Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = eqColors.accentPrimary.copy(alpha = 0.08f),
+          shape = RoundedCornerShape(12.dp),
+          color = eqColors.surfaceCard,
           modifier = Modifier.size(46.dp)
         ) {
           Box(contentAlignment = Alignment.Center) {
@@ -121,7 +120,6 @@ fun ZodiacAndGoalScreen(
           Text(
             text = "Últimos detalles",
             style = MaterialTheme.typography.headlineSmall.copy(
-              fontSize = 25.sp,
               fontWeight = FontWeight.Bold
             ),
             color = eqColors.textPrimary
@@ -172,9 +170,8 @@ fun ZodiacAndGoalScreen(
               selectedSignName = sign.name
             },
             interactionSource = interaction,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             color = bg,
-            border = BorderStroke(1.dp, if (isSelected) eqColors.accentPrimary else eqColors.border),
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .bouncyScale(interaction, scaleDown = 0.93f)
@@ -205,7 +202,6 @@ fun ZodiacAndGoalScreen(
                   Text(
                     text = sign.name.take(2).uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                      fontSize = 10.sp,
                       fontWeight = FontWeight.Bold
                     ),
                     color = eqColors.accentPrimary
@@ -223,7 +219,7 @@ fun ZodiacAndGoalScreen(
                 )
                 Text(
                   text = sign.dates,
-                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                  style = MaterialTheme.typography.labelSmall,
                   color = if (isSelected) eqColors.onAccentPrimary.copy(alpha = 0.72f) else eqColors.textSecondary
                 )
               }
@@ -254,7 +250,7 @@ fun ZodiacAndGoalScreen(
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-          .clip(RoundedCornerShape(10.dp))
+          .clip(RoundedCornerShape(12.dp))
           .background(eqColors.surfaceVariant)
           .padding(horizontal = 10.dp, vertical = 6.dp)
       ) {
@@ -280,12 +276,12 @@ fun ZodiacAndGoalScreen(
         placeholder = { Text("Ej. Dormir mejor y moverme 15 minutos al día", color = eqColors.textTertiary) },
         minLines = 2,
         maxLines = 4,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = eqColors.surfaceCard,
+          focusedContainerColor = eqColors.surfaceVariant,
           unfocusedContainerColor = eqColors.surfaceCard,
-          focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border,
+          focusedBorderColor = Color.Transparent,
+          unfocusedBorderColor = Color.Transparent,
           focusedTextColor = eqColors.textPrimary,
           unfocusedTextColor = eqColors.textPrimary,
           cursorColor = eqColors.accentPrimary
@@ -311,6 +307,7 @@ fun ZodiacAndGoalScreen(
         containerColor = eqColors.accentPrimary,
         contentColor = eqColors.onAccentPrimary
       ),
+      elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
       modifier = Modifier
         .fillMaxWidth()
         .height(54.dp)

@@ -6,7 +6,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.domain.HexagonCalculator
 import com.example.model.GamificationStats
 import com.example.model.MissionRewardResult
@@ -206,11 +210,13 @@ fun LevelUpCelebrationOverlay(
       }
     }
 
+    val celebrationComposition by rememberLottieComposition(
+      LottieCompositionSpec.RawRes(R.raw.lottie_celebration_sage)
+    )
+
     Surface(
-      shape = RoundedCornerShape(28.dp),
+      shape = RoundedCornerShape(26.dp),
       color = eqColors.surfaceCard,
-      border = BorderStroke(1.dp, eqColors.border),
-      shadowElevation = 10.dp,
       modifier = Modifier
         .padding(horizontal = 28.dp)
         .widthIn(max = 360.dp)
@@ -221,18 +227,30 @@ fun LevelUpCelebrationOverlay(
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
-        Surface(
-          shape = CircleShape,
-          color = eqColors.accentPrimary,
-          modifier = Modifier.size(64.dp)
+        Box(
+          modifier = Modifier.size(92.dp),
+          contentAlignment = Alignment.Center
         ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Outlined.WorkspacePremium,
-              contentDescription = null,
-              tint = eqColors.onAccentPrimary,
-              modifier = Modifier.size(32.dp)
+          if (celebrationComposition != null) {
+            LottieAnimation(
+              composition = celebrationComposition,
+              iterations = 1,
+              modifier = Modifier.size(92.dp)
             )
+          }
+          Surface(
+            shape = CircleShape,
+            color = eqColors.accentPrimary,
+            modifier = Modifier.size(56.dp)
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Outlined.WorkspacePremium,
+                contentDescription = null,
+                tint = eqColors.onAccentPrimary,
+                modifier = Modifier.size(28.dp)
+              )
+            }
           }
         }
 
@@ -264,8 +282,7 @@ fun LevelUpCelebrationOverlay(
         Text(
           text = "Nivel ${reward.newLevel}",
           style = MaterialTheme.typography.displayMedium.copy(
-            fontWeight = FontWeight.Bold,
-            fontSize = 30.sp
+            fontWeight = FontWeight.Bold
           ),
           color = eqColors.textPrimary,
           textAlign = TextAlign.Center
@@ -313,14 +330,14 @@ fun LevelUpCelebrationOverlay(
           modifier = Modifier
             .fillMaxWidth()
             .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CircleShape)
             .background(eqColors.surfaceVariant)
         ) {
           Box(
             modifier = Modifier
-              .fillMaxWidth(progressBarAnim.value)
+              .fillMaxWidth(progressBarAnim.value.coerceIn(0f, 1f))
               .height(8.dp)
-              .clip(RoundedCornerShape(4.dp))
+              .clip(CircleShape)
               .background(eqColors.accentPrimary)
           )
         }

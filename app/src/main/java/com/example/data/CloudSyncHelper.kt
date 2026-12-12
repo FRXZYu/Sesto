@@ -251,7 +251,7 @@ object CloudSyncHelper : CloudSyncGateway {
 
       Result.success(
         CloudUserBackup(
-          userData = userDoc.data!!,
+          userData = userDoc.data ?: emptyMap(),
           customMissions = missions,
           completions = completions,
           streakFreezes = freezes,
@@ -401,7 +401,7 @@ object CloudSyncHelper : CloudSyncGateway {
         "dailyReminderMinute" to notifPrefs.dailyReminderMinute.coerceIn(0, 59),
         "streakGuardianEnabled" to notifPrefs.streakGuardianEnabled,
         "updatedAt" to FieldValue.serverTimestamp()
-      ).filterValues { it != null }.mapValues { it.value!! }
+      ).mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
 
       val docRef = db.collection("users").document(uid)
       val existingSnapshot = docRef.get().await()
@@ -556,7 +556,7 @@ object CloudSyncHelper : CloudSyncGateway {
         "expAwarded" to completion.expAwarded.coerceIn(0, 500),
         "countsTowardDailyCap" to completion.countsTowardDailyCap,
         "updatedAt" to FieldValue.serverTimestamp()
-      ).filterValues { it != null }.mapValues { it.value!! }
+      ).mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
       db.collection("users").document(uid).collection("completions").document(docId).set(payload).await()
     } catch (e: CancellationException) {
       throw e

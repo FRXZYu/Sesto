@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,18 +25,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.domain.CompletionRecord
 import com.example.domain.DayKey
 import com.example.domain.HelpfulnessRating
@@ -66,7 +70,6 @@ fun ReflectionDiaryEntryCard(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val haptic = LocalHapticFeedback.current
   val interaction = rememberBounceInteractionSource()
   val dim = DimensionsProvider.dimensions.getOrNull(record.dimensionIndex)
   val accentColor = eqColors.dimensionColor(record.dimensionIndex)
@@ -81,21 +84,17 @@ fun ReflectionDiaryEntryCard(
   }
 
   Surface(
-    onClick = {
-      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-      onEditReflection(record)
-    },
+    onClick = { onEditReflection(record) },
     interactionSource = interaction,
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(20.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = modifier
       .fillMaxWidth()
       .bouncyScale(interaction, scaleDown = 0.98f)
       .testTag("reflection_entry_${record.id}")
   ) {
-    Column(modifier = Modifier.padding(14.dp)) {
+    Column(modifier = Modifier.padding(16.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -107,7 +106,7 @@ fun ReflectionDiaryEntryCard(
         ) {
           Box(
             modifier = Modifier
-              .size(8.dp)
+              .size(7.dp)
               .clip(CircleShape)
               .background(accentColor)
           )
@@ -126,7 +125,7 @@ fun ReflectionDiaryEntryCard(
         if (ratingStyle != null) {
           val (label, icon, color) = ratingStyle
           Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(50),
             color = color.copy(alpha = 0.14f)
           ) {
             Row(
@@ -154,7 +153,7 @@ fun ReflectionDiaryEntryCard(
 
       Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
         color = eqColors.textPrimary,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis
@@ -174,10 +173,12 @@ fun ReflectionDiaryEntryCard(
 @Composable
 fun EmptyReflectionsCard(modifier: Modifier = Modifier) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
+  val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lottie_empty_serenity))
   Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = eqColors.surfaceVariant,
-    border = BorderStroke(1.dp, eqColors.border),
+    shape = RoundedCornerShape(20.dp),
+    color = eqColors.surfaceCard,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = modifier
       .fillMaxWidth()
       .testTag("empty_reflections_card")
@@ -190,24 +191,42 @@ fun EmptyReflectionsCard(modifier: Modifier = Modifier) {
     ) {
       Box(
         modifier = Modifier
-          .size(38.dp)
+          .size(44.dp)
           .clip(CircleShape)
-          .background(eqColors.accentPrimary.copy(alpha = 0.08f)),
+          .background(eqColors.surfaceVariant)
+          .border(0.8.dp, eqColors.hairlineBorder, CircleShape),
         contentAlignment = Alignment.Center
       ) {
-        Icon(
-          imageVector = Icons.Outlined.EditNote,
-          contentDescription = null,
-          tint = eqColors.accentPrimary,
-          modifier = Modifier.size(20.dp)
-        )
+        if (composition != null) {
+          LottieAnimation(
+            composition = composition,
+            isPlaying = animScale > 0f,
+            iterations = LottieConstants.IterateForever,
+            modifier = Modifier.size(36.dp)
+          )
+        } else {
+          Icon(
+            imageVector = Icons.Outlined.EditNote,
+            contentDescription = null,
+            tint = eqColors.accentPrimary,
+            modifier = Modifier.size(20.dp)
+          )
+        }
       }
       Spacer(modifier = Modifier.width(12.dp))
-      Text(
-        text = "Cuando valora una acción, aparecerá aquí",
-        style = MaterialTheme.typography.bodyMedium,
-        color = eqColors.textSecondary
-      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "Cuando valores una acción, aparecerá aquí",
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = eqColors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = "Abre el detalle tras completar una misión para registrar qué te ayudó.",
+          style = MaterialTheme.typography.bodySmall,
+          color = eqColors.textSecondary
+        )
+      }
     }
   }
 }

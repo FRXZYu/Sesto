@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -45,7 +44,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -71,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.EquilibrioRestorationSkeleton
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.EditorialSerif
@@ -81,6 +80,8 @@ import com.example.ui.theme.GoogleBrandYellow
 import com.example.ui.theme.equilibrioColors
 import kotlinx.coroutines.delay
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.credentials.CredentialManager
@@ -95,6 +96,12 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.example.R
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findActivity()
+  else -> null
+}
 
 @Composable
 fun LoginScreen(
@@ -121,10 +128,16 @@ fun LoginScreen(
     errorMessage = null
     scope.launch {
       try {
+        val activity = context.findActivity()
+        if (activity == null) {
+          isLoading = false
+          errorMessage = "No se pudo obtener la ventana de la aplicación"
+          return@launch
+        }
         val clientId = context.getString(R.string.default_web_client_id)
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
-        val result = credentialManager.getCredential(context as Activity, request)
+        val result = credentialManager.getCredential(activity, request)
         val credential = result.credential
         if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
           val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
@@ -283,7 +296,7 @@ fun LoginScreen(
             text = "Equilibrio",
             fontFamily = EditorialSerif,
             fontWeight = FontWeight.Bold,
-            fontSize = 27.sp,
+            fontSize = 32.sp,
             letterSpacing = (-0.4).sp,
             color = eqColors.loginInk,
             modifier = Modifier
@@ -324,9 +337,9 @@ fun LoginScreen(
           Text(
             text = "Tu propio\nritmo de equilibrio",
             fontFamily = EditorialSerif,
-            fontWeight = FontWeight.Medium,
-            fontSize = 35.sp,
-            lineHeight = 42.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
             letterSpacing = (-0.5).sp,
             textAlign = TextAlign.Center,
             color = eqColors.loginInk,
@@ -372,8 +385,9 @@ fun LoginScreen(
                 contentColor = eqColors.loginOnInk
               ),
               elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 2.dp,
-                pressedElevation = 0.dp
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                disabledElevation = 0.dp
               ),
               contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
               modifier = Modifier
@@ -389,7 +403,7 @@ fun LoginScreen(
               ) {
                 if (combinedLoading) {
                   CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                     color = eqColors.loginOnInk,
                     strokeWidth = 2.5.dp
                   )
@@ -398,8 +412,7 @@ fun LoginScreen(
                     Text(
                       text = "Restaurando tu cuenta...",
                       style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
+                        fontWeight = FontWeight.SemiBold
                       ),
                       color = eqColors.loginOnInk
                     )
@@ -411,7 +424,6 @@ fun LoginScreen(
                     text = "Continuar con Google",
                     style = MaterialTheme.typography.titleMedium.copy(
                       fontWeight = FontWeight.SemiBold,
-                      fontSize = 15.sp,
                       letterSpacing = 0.1.sp
                     ),
                     color = eqColors.loginOnInk
@@ -432,7 +444,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             val emailButtonInteraction = rememberBounceInteractionSource()
-            OutlinedButton(
+            Button(
               onClick = {
                 if (!combinedLoading) {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -442,11 +454,11 @@ fun LoginScreen(
               enabled = !combinedLoading,
               interactionSource = emailButtonInteraction,
               shape = CircleShape,
-              border = BorderStroke(1.dp, eqColors.border),
-              colors = ButtonDefaults.outlinedButtonColors(
+              colors = ButtonDefaults.buttonColors(
                 containerColor = eqColors.surfaceCard,
                 contentColor = eqColors.loginInk
               ),
+              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
               contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
               modifier = Modifier
                 .fillMaxWidth()
@@ -466,16 +478,21 @@ fun LoginScreen(
                 text = "Continuar con correo",
                 style = MaterialTheme.typography.titleMedium.copy(
                   fontWeight = FontWeight.SemiBold,
-                  fontSize = 15.sp,
                   letterSpacing = 0.1.sp
                 ),
                 color = eqColors.loginInk
               )
             }
 
+            AnimatedVisibility(visible = isExternalLoading) {
+              EquilibrioRestorationSkeleton(
+                modifier = Modifier.padding(top = 12.dp)
+              )
+            }
+
             AnimatedVisibility(visible = combinedError != null) {
               Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier
                   .fillMaxWidth()
@@ -521,9 +538,8 @@ fun LoginScreen(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
               text = "Al usar Equilibrio aceptas nuestros Términos y Política de Privacidad",
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
+              style = MaterialTheme.typography.labelSmall.copy(
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Normal
               ),
               color = eqColors.loginMuted,
@@ -596,7 +612,7 @@ private fun FloatingEditorialSquare(
       }
     },
     interactionSource = interactionSource,
-    shape = RoundedCornerShape(34.dp),
+    shape = RoundedCornerShape(26.dp),
     color = squareColor,
     modifier = modifier
       .size(size)

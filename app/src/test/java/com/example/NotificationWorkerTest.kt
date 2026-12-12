@@ -9,6 +9,7 @@ import com.example.notifications.NotificationHelper
 import com.example.notifications.NotificationScheduler
 import com.example.notifications.StreakGuardianRules
 import com.example.notifications.StreakGuardianWorker
+import com.example.ui.HomeTab
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,10 +123,12 @@ class NotificationWorkerTest {
     val guardianResult = guardianWorker.doWork()
     assertEquals(androidx.work.ListenableWorker.Result.success(), guardianResult)
 
-    // Verificar constante de deep-link a la pestaña Hoy (tab 2)
+    // Verificar constante de deep-link a la pestaña Hoy (tab 0)
     val intent = Intent(context, MainActivity::class.java).apply {
       putExtra(MainActivity.EXTRA_TARGET_TAB, NotificationHelper.TARGET_TAB_HOY)
+      putExtra(MainActivity.EXTRA_TARGET_DESTINATION, HomeTab.HOY.name)
     }
-    assertEquals(2, intent.getIntExtra(MainActivity.EXTRA_TARGET_TAB, -1))
+    assertEquals(0, intent.getIntExtra(MainActivity.EXTRA_TARGET_TAB, -1))
+    assertEquals(HomeTab.HOY, MainActivity.resolveTargetTabFromIntent(intent))
   }
 }

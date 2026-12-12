@@ -1,11 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,13 +26,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -49,13 +50,15 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.DimensionsProvider
 import com.example.model.HexagonViewMode
-import com.example.model.LifeDimension
 import com.example.ui.theme.equilibrioColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -97,9 +100,8 @@ fun CompactHexagonProgress(
   Box(
     modifier = modifier
       .size(sizeDp)
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(18.dp))
       .background(eqColors.surfaceCard)
-      .border(1.dp, eqColors.border, RoundedCornerShape(16.dp))
       .clickable(enabled = onClick != null) { onClick?.invoke() }
       .padding(8.dp),
     contentAlignment = Alignment.Center
@@ -233,7 +235,7 @@ fun ExpandedHexagonRadarChart(
     if (previousScores != null) {
       Row(
         modifier = Modifier
-          .clip(RoundedCornerShape(14.dp))
+          .clip(RoundedCornerShape(12.dp))
           .background(eqColors.surfaceVariant)
           .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -285,7 +287,7 @@ fun ExpandedHexagonRadarChart(
               modifier = Modifier
                 .width(16.dp)
                 .height(3.dp)
-                .background(eqColors.radarLegendDashed, shape = RoundedCornerShape(2.dp))
+                .background(eqColors.radarLegendDashed, shape = CircleShape)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -312,6 +314,7 @@ fun ExpandedHexagonRadarChart(
           .fillMaxSize()
           .pointerInput(scores, previousScores, viewMode) {
             detectTapGestures { tapOffset ->
+              if (size.width <= 0 || size.height <= 0) return@detectTapGestures
               val center = Offset(size.width / 2f, size.height / 2f)
               val minDim = kotlin.math.min(size.width, size.height)
               val maxRadius = (minDim / 2f) * 0.82f
@@ -320,7 +323,8 @@ fun ExpandedHexagonRadarChart(
               var minDistance = Float.MAX_VALUE
 
               for (i in 0..5) {
-                val r = maxRadius * animatedCurrentScores[i]
+                val score = animatedCurrentScores.getOrElse(i) { 0.5f }
+                val r = maxRadius * score
                 val angle = -PI / 2 + i * (PI / 3)
                 val vx = (center.x + r * cos(angle)).toFloat()
                 val vy = (center.y + r * sin(angle)).toFloat()
@@ -340,7 +344,7 @@ fun ExpandedHexagonRadarChart(
               val sectorIndex = ((normalized + PI / 6) / (PI / 3)).toInt() % 6
 
               val targetIndex = if (minDistance < 60f) closestIndex else sectorIndex
-              onDimensionSelect(targetIndex)
+              onDimensionSelect(targetIndex.coerceIn(0, 5))
             }
           }
       ) {
@@ -513,12 +517,8 @@ fun ExpandedHexagonRadarChart(
         Surface(
           onClick = { onDimensionSelect(dim.index) },
           interactionSource = chipInteraction,
-          shape = RoundedCornerShape(16.dp),
-          color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceCard,
-          border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isSelected) eqColors.accentPrimary else eqColors.border
-          ),
+          shape = RoundedCornerShape(18.dp),
+          color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
           modifier = Modifier.bouncyScale(chipInteraction, scaleDown = 0.95f)
         ) {
           Row(
@@ -529,11 +529,7 @@ fun ExpandedHexagonRadarChart(
               modifier = Modifier
                 .size(10.dp)
                 .clip(CircleShape)
-                .background(dimColor)
-                .then(
-                  if (isSelected) Modifier.border(1.dp, eqColors.onAccentPrimary.copy(alpha = 0.5f), CircleShape)
-                  else Modifier
-                )
+                .background(if (isSelected) eqColors.onAccentPrimary else dimColor)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -584,7 +580,7 @@ private fun ViewModeButton(
   Surface(
     onClick = onClick,
     interactionSource = interaction,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(12.dp),
     color = bg,
     modifier = Modifier.bouncyScale(interaction, scaleDown = 0.93f)
   ) {
@@ -642,87 +638,108 @@ fun DualLayerHexagonRadarChart(
   modifier: Modifier = Modifier,
   chartSize: Dp = 280.dp,
   showLegend: Boolean = true,
-  showChips: Boolean = true
+  showChips: Boolean = true,
+  showVertexLabels: Boolean = true,
+  vertexLabelAlpha: Float = 1f
 ) {
   val dimensions = DimensionsProvider.dimensions
   val hasRealData = realScores.values.any { it > 0.05f }
+  val animScale = rememberAnimatorDurationScale()
+  val textMeasurer = rememberTextMeasurer()
 
-  // Animación del puntaje percibido (600 ms con easing suave)
+  var strokeRevealed by remember { mutableStateOf(animScale <= 0f) }
+  LaunchedEffect(animScale) {
+    strokeRevealed = true
+  }
+
+  val strokeProgress by animateFloatAsState(
+    targetValue = if (strokeRevealed) 1f else 0f,
+    animationSpec = if (animScale <= 0f) {
+      snap()
+    } else {
+      tween(
+        durationMillis = (760 * animScale).toInt().coerceAtLeast(1),
+        easing = FastOutSlowInEasing
+      )
+    },
+    label = "dual_hex_progressive_stroke"
+  )
+
   val animatedPerceived = (0..5).map { index ->
     val score = perceivedScores[index] ?: 5
     animateFloatAsState(
       targetValue = (score / 10f).coerceIn(0.12f, 1f),
-      animationSpec = androidx.compose.animation.core.tween(
-        durationMillis = 600,
-        easing = androidx.compose.animation.core.FastOutSlowInEasing
-      ),
+      animationSpec = equilibrioTween(540, animScale),
       label = "dual_perceived_$index"
     ).value
   }
 
-  // Animación de los puntajes reales (600 ms con easing suave)
   val animatedReal = (0..5).map { index ->
     val score = realScores[index] ?: 0f
     animateFloatAsState(
       targetValue = (score / 10f).coerceIn(0.06f, 1f),
-      animationSpec = androidx.compose.animation.core.tween(
-        durationMillis = 600,
-        easing = androidx.compose.animation.core.FastOutSlowInEasing
-      ),
+      animationSpec = equilibrioTween(540, animScale),
       label = "dual_real_$index"
     ).value
   }
 
   val eqColors = MaterialTheme.equilibrioColors
+  val labelStyleBase = TextStyle(
+    fontSize = 11.sp,
+    fontWeight = FontWeight.Medium
+  )
+
   Column(
     modifier = modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
     if (showLegend) {
-      // Leyenda de las dos capas
       Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Capa real
         if (hasRealData) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
               modifier = Modifier
-                .size(10.dp)
+                .width(14.dp)
+                .height(2.5.dp)
                 .clip(CircleShape)
                 .background(eqColors.accentPrimary)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "Real (14 días)",
+              text = "Real (14d)",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
               color = eqColors.textPrimary
             )
           }
         }
 
-        // Capa percibida
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(
-            modifier = Modifier
-              .width(16.dp)
-              .height(3.dp)
-              .background(eqColors.radarLegendDashed, shape = RoundedCornerShape(2.dp))
-          )
+          Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(3) {
+              Box(
+                modifier = Modifier
+                  .width(4.dp)
+                  .height(2.dp)
+                  .clip(CircleShape)
+                  .background(eqColors.radarLegendDashed)
+              )
+            }
+          }
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = "Percibido (Cuestionario)",
+            text = "Percibido",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
             color = eqColors.textSecondary
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(6.dp))
     }
 
-    // Lienzo del Hexágono
     BoxWithConstraints(
       modifier = Modifier
         .size(chartSize)
@@ -732,17 +749,21 @@ fun DualLayerHexagonRadarChart(
       Canvas(
         modifier = Modifier
           .fillMaxSize()
-          .pointerInput(perceivedScores, realScores) {
+          .pointerInput(perceivedScores, realScores, showVertexLabels) {
             detectTapGestures { tapOffset ->
+              if (size.width <= 0 || size.height <= 0) return@detectTapGestures
               val center = Offset(size.width / 2f, size.height / 2f)
               val minDim = kotlin.math.min(size.width, size.height)
-              val maxRadius = (minDim / 2f) * 0.82f
+              val safeLabelAlpha = vertexLabelAlpha.coerceIn(0f, 1f)
+              val radiusFactor = if (showVertexLabels) 0.62f + 0.24f * (1f - safeLabelAlpha) else 0.86f
+              val maxRadius = (minDim / 2f) * radiusFactor
 
               var closestIndex = 0
               var minDistance = Float.MAX_VALUE
 
               for (i in 0..5) {
-                val r = maxRadius * if (hasRealData) animatedReal[i] else animatedPerceived[i]
+                val score = if (hasRealData) animatedReal.getOrElse(i) { 0f } else animatedPerceived.getOrElse(i) { 0.5f }
+                val r = maxRadius * score
                 val angle = -PI / 2 + i * (PI / 3)
                 val vx = (center.x + r * cos(angle)).toFloat()
                 val vy = (center.y + r * sin(angle)).toFloat()
@@ -761,26 +782,28 @@ fun DualLayerHexagonRadarChart(
               if (normalized < 0) normalized += 2 * PI
               val sectorIndex = ((normalized + PI / 6) / (PI / 3)).toInt() % 6
 
-              val targetIndex = if (minDistance < 70f) closestIndex else sectorIndex
-              onDimensionSelect(targetIndex)
+              val targetIndex = if (minDistance < 64f) closestIndex else sectorIndex
+              onDimensionSelect(targetIndex.coerceIn(0, 5))
             }
           }
       ) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val maxRadius = (size.minDimension / 2f) * 0.82f
+        val safeLabelAlpha = vertexLabelAlpha.coerceIn(0f, 1f)
+        val radiusFactor = if (showVertexLabels) 0.62f + 0.24f * (1f - safeLabelAlpha) else 0.86f
+        val maxRadius = (size.minDimension / 2f) * radiusFactor
 
-        // Anillos concéntricos de referencia (25%, 50%, 75%, 100%)
+        // Anillos concéntricos sutiles (25%, 50%, 75%, 100%)
         val levelSteps = listOf(0.25f, 0.50f, 0.75f, 1.0f)
         levelSteps.forEach { levelFrac ->
           drawHexagonPolygon(
             center = center,
             radius = maxRadius * levelFrac,
-            strokeColor = if (levelFrac == 1.0f) eqColors.border else eqColors.border.copy(alpha = 0.5f),
-            strokeWidth = if (levelFrac == 1.0f) 1.5.dp.toPx() else 1.dp.toPx()
+            strokeColor = if (levelFrac == 1.0f) eqColors.hairlineBorder else eqColors.hairlineBorder.copy(alpha = 0.55f),
+            strokeWidth = if (levelFrac == 1.0f) 1.2.dp.toPx() else 0.8.dp.toPx()
           )
         }
 
-        // Radios de los 6 ejes
+        // Ejes radiales
         for (i in 0..5) {
           val angle = -PI / 2 + i * (PI / 3)
           val end = Offset(
@@ -788,16 +811,14 @@ fun DualLayerHexagonRadarChart(
             (center.y + maxRadius * sin(angle)).toFloat()
           )
           drawLine(
-            color = eqColors.border,
+            color = eqColors.hairlineBorder.copy(alpha = 0.75f),
             start = center,
             end = end,
-            strokeWidth = 1.dp.toPx()
+            strokeWidth = 0.8.dp.toPx()
           )
         }
 
-        // ==========================================
-        // CAPA 1: PERCIBIDO (Contorno punteado)
-        // ==========================================
+        // CAPA 1: PERCIBIDO (contorno punteado con trazo progresivo)
         val perceivedPath = Path()
         val perceivedPoints = (0..5).map { i ->
           val r = maxRadius * animatedPerceived[i]
@@ -807,53 +828,58 @@ fun DualLayerHexagonRadarChart(
             (center.y + r * sin(angle)).toFloat()
           )
         }
-
         perceivedPath.moveTo(perceivedPoints[0].x, perceivedPoints[0].y)
         for (i in 1 until perceivedPoints.size) {
           perceivedPath.lineTo(perceivedPoints[i].x, perceivedPoints[i].y)
         }
         perceivedPath.close()
 
-        // Trazo punteado para el percibido
+        val perceivedDrawPath = if (strokeProgress >= 0.995f) {
+          perceivedPath
+        } else {
+          Path().also { partial ->
+            val pm = PathMeasure().apply { setPath(perceivedPath, false) }
+            pm.getSegment(0f, pm.length * strokeProgress.coerceIn(0f, 1f), partial, true)
+          }
+        }
+
         drawPath(
-          path = perceivedPath,
+          path = perceivedDrawPath,
           color = eqColors.radarDashed,
           style = Stroke(
-            width = 2.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+            width = 1.8.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f),
             join = StrokeJoin.Round,
             cap = StrokeCap.Round
           )
         )
 
-        // Puntos en los vértices del percibido (resaltado en color si está seleccionado sin datos reales)
-        perceivedPoints.forEachIndexed { i, pt ->
-          val isSelected = !hasRealData && selectedDimensionIndex == i
-          val dimColor = eqColors.dimensionColor(i)
-          if (isSelected) {
+        if (strokeProgress > 0.2f) {
+          perceivedPoints.forEachIndexed { i, pt ->
+            val isSelected = !hasRealData && selectedDimensionIndex == i
+            val dimColor = eqColors.dimensionColor(i)
+            if (isSelected) {
+              drawCircle(
+                color = dimColor.copy(alpha = 0.24f),
+                radius = 10.dp.toPx(),
+                center = pt
+              )
+            }
             drawCircle(
-              color = dimColor.copy(alpha = 0.24f),
-              radius = 11.dp.toPx(),
+              color = eqColors.radarVertexRing,
+              radius = if (isSelected) 4.5.dp.toPx() else 3.dp.toPx(),
               center = pt
             )
+            drawCircle(
+              color = if (isSelected) dimColor else eqColors.radarDashed,
+              radius = if (isSelected) 3.4.dp.toPx() else 2.2.dp.toPx(),
+              center = pt,
+              style = if (isSelected) Fill else Stroke(width = 1.1.dp.toPx())
+            )
           }
-          drawCircle(
-            color = eqColors.radarVertexRing,
-            radius = if (isSelected) 5.dp.toPx() else 3.5.dp.toPx(),
-            center = pt
-          )
-          drawCircle(
-            color = if (isSelected) dimColor else eqColors.radarDashed,
-            radius = if (isSelected) 3.8.dp.toPx() else 2.5.dp.toPx(),
-            center = pt,
-            style = if (isSelected) Fill else Stroke(width = 1.2.dp.toPx())
-          )
         }
 
-        // ==========================================
-        // CAPA 2: REAL (Relleno translúcido + contorno)
-        // Solo si hay datos reales registrados; Día 1 sin datos NO muestra relleno vacío.
-        // ==========================================
+        // CAPA 2: REAL (trazo sólido progresivo + relleno tonal suave)
         if (hasRealData) {
           val realPath = Path()
           val realPoints = (0..5).map { i ->
@@ -864,59 +890,111 @@ fun DualLayerHexagonRadarChart(
               (center.y + r * sin(angle)).toFloat()
             )
           }
-
           realPath.moveTo(realPoints[0].x, realPoints[0].y)
           for (i in 1 until realPoints.size) {
             realPath.lineTo(realPoints[i].x, realPoints[i].y)
           }
           realPath.close()
 
-          // Relleno tonal limpio
           drawPath(
             path = realPath,
-            color = eqColors.accentPrimary.copy(alpha = 0.14f),
+            color = eqColors.accentPrimary.copy(alpha = 0.14f * strokeProgress),
             style = Fill
           )
 
-          // Borde sólido
+          val realDrawPath = if (strokeProgress >= 0.995f) {
+            realPath
+          } else {
+            Path().also { partial ->
+              val pm = PathMeasure().apply { setPath(realPath, false) }
+              pm.getSegment(0f, pm.length * strokeProgress.coerceIn(0f, 1f), partial, true)
+            }
+          }
+
           drawPath(
-            path = realPath,
+            path = realDrawPath,
             color = eqColors.accentPrimary,
             style = Stroke(
-              width = 2.5.dp.toPx(),
+              width = 2.4.dp.toPx(),
               join = StrokeJoin.Round,
               cap = StrokeCap.Round
             )
           )
 
-          // Vértices y halo interactivo sutil
-          realPoints.forEachIndexed { i, pt ->
-            val isSelected = selectedDimensionIndex == i
-            val dimColor = eqColors.dimensionColor(i)
+          if (strokeProgress > 0.25f) {
+            realPoints.forEachIndexed { i, point ->
+              val isSelected = selectedDimensionIndex == i
+              val dimColor = eqColors.dimensionColor(i)
 
-            if (isSelected) {
+              if (isSelected) {
+                drawCircle(
+                  color = dimColor.copy(alpha = 0.24f),
+                  radius = 11.dp.toPx(),
+                  center = point
+                )
+              }
               drawCircle(
-                color = dimColor.copy(alpha = 0.24f),
-                radius = 12.dp.toPx(),
-                center = pt
+                color = eqColors.radarVertexRing,
+                radius = 4.5.dp.toPx(),
+                center = point
+              )
+              drawCircle(
+                color = dimColor,
+                radius = 3.5.dp.toPx(),
+                center = point
               )
             }
-            drawCircle(
-              color = eqColors.radarVertexRing,
-              radius = 5.dp.toPx(),
-              center = pt
+          }
+        }
+
+        // Etiquetas de los 6 vértices alrededor del hexágono
+        if (showVertexLabels && safeLabelAlpha > 0.02f) {
+          val labelRadius = maxRadius + 20.dp.toPx()
+          dimensions.forEach { dim ->
+            val i = dim.index
+            val angle = -PI / 2 + i * (PI / 3)
+            val isSelected = selectedDimensionIndex == i
+            val scoreText = if (hasRealData) {
+              "${(realScores[i] ?: 0f).toInt()}"
+            } else {
+              "${perceivedScores[i] ?: 5}"
+            }
+            val labelText = "${dim.title} · $scoreText"
+            val baseColor = if (isSelected) eqColors.accentPrimary else eqColors.textSecondary
+            val measured = textMeasurer.measure(
+              text = labelText,
+              style = labelStyleBase.copy(
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = baseColor.copy(alpha = baseColor.alpha * safeLabelAlpha)
+              )
             )
-            drawCircle(
-              color = dimColor,
-              radius = 4.dp.toPx(),
-              center = pt
+            val anchorX = (center.x + labelRadius * cos(angle)).toFloat()
+            val anchorY = (center.y + labelRadius * sin(angle)).toFloat()
+
+            // Ajuste horizontal según cuadrante para que las etiquetas laterales no invadan el hexágono
+            val cosVal = cos(angle)
+            val sinVal = sin(angle)
+            val drawX = when {
+              cosVal > 0.25 -> anchorX - measured.size.width * 0.22f
+              cosVal < -0.25 -> anchorX - measured.size.width * 0.78f
+              else -> anchorX - measured.size.width / 2f
+            }.coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
+
+            val drawY = when {
+              sinVal < -0.5 -> anchorY - measured.size.height * 0.85f
+              sinVal > 0.5 -> anchorY - measured.size.height * 0.15f
+              else -> anchorY - measured.size.height / 2f
+            }.coerceIn(0f, (size.height - measured.size.height).coerceAtLeast(0f))
+
+            drawText(
+              textLayoutResult = measured,
+              topLeft = Offset(drawX, drawY)
             )
           }
         }
       }
     }
 
-    // Mensaje para Día 1 sin datos reales (solo en vista completa con chips)
     if (!hasRealData && showChips) {
       Spacer(modifier = Modifier.height(10.dp))
       Surface(
@@ -936,7 +1014,6 @@ fun DualLayerHexagonRadarChart(
     if (showChips) {
       Spacer(modifier = Modifier.height(12.dp))
 
-      // Chips interactivos de dimensiones con su puntaje real y percibido
       FlowRow(
         modifier = Modifier
           .fillMaxWidth()
@@ -954,12 +1031,8 @@ fun DualLayerHexagonRadarChart(
           Surface(
             onClick = { onDimensionSelect(dim.index) },
             interactionSource = dualChipInteraction,
-            shape = RoundedCornerShape(14.dp),
-            color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceCard,
-            border = androidx.compose.foundation.BorderStroke(
-              1.dp,
-              if (isSelected) eqColors.accentPrimary else eqColors.border
-            ),
+            shape = RoundedCornerShape(12.dp),
+            color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
             modifier = Modifier.bouncyScale(dualChipInteraction, scaleDown = 0.95f)
           ) {
             Row(
@@ -970,11 +1043,7 @@ fun DualLayerHexagonRadarChart(
                 modifier = Modifier
                   .size(8.dp)
                   .clip(CircleShape)
-                  .background(dimColor)
-                  .then(
-                    if (isSelected) Modifier.border(1.dp, eqColors.onAccentPrimary.copy(alpha = 0.5f), CircleShape)
-                    else Modifier
-                  )
+                  .background(if (isSelected) eqColors.onAccentPrimary else dimColor)
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(

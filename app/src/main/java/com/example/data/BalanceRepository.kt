@@ -80,6 +80,10 @@ class BalanceRepository(
   private val _currentDayKey = MutableStateFlow(dayKey.today())
   val currentDayKey: StateFlow<String> = _currentDayKey.asStateFlow()
 
+  private fun safeRequestWidgetUpdate() {
+    runCatching { EquilibrioWidgetUpdater.requestUpdate(appContext) }
+  }
+
   /**
    * Comprueba si el reloj local cruzó las 00:00 y actualiza el flujo reactivo del día actual.
    * Retorna true si cambió de día.
@@ -88,7 +92,7 @@ class BalanceRepository(
     val today = dayKey.today()
     return if (_currentDayKey.value != today) {
       _currentDayKey.value = today
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       true
     } else {
       false
@@ -122,7 +126,8 @@ class BalanceRepository(
   }
 
   fun toggleFocusDimension(dimensionIndex: Int): Set<Int> {
-    return assessmentRepository.toggleFocusDimension(dimensionIndex).also {
+    val safeDim = dimensionIndex.coerceIn(0, 5)
+    return assessmentRepository.toggleFocusDimension(safeDim).also {
       CloudSyncHelper.syncUserAccountInBackground(appContext)
     }
   }
@@ -297,7 +302,7 @@ class BalanceRepository(
         dailyPlanDao.insertPlanEntries(entities)
         CloudSyncHelper.syncDailyPlanInBackground(appContext, entities)
       }
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       entities
     }
   }
@@ -358,7 +363,7 @@ class BalanceRepository(
         dailyPlanDao.insertPlanEntries(merged)
         CloudSyncHelper.syncDailyPlanInBackground(appContext, merged)
       }
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       merged
     }
   }
@@ -370,6 +375,7 @@ class BalanceRepository(
     slotIndex: Int,
     perceivedScores: Map<Int, Int>
   ): DailyPlanEntity? {
+    if (slotIndex < 0) return null
     refreshDayIfNeeded()
     val today = dayKey.today()
     return planMutex.withLock {
@@ -415,7 +421,7 @@ class BalanceRepository(
         wasSwapped = true
       )
       CloudSyncHelper.syncDailyPlanInBackground(appContext, listOf(replacementEntity))
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       replacementEntity
     }
   }
@@ -431,12 +437,33 @@ class BalanceRepository(
     date: String = dayKey.today(),
     countsTowardDailyCap: Boolean = true
   ): Boolean {
+    if (missionId.isBlank()) return false
+    return planMutex.withLock {
+      toggleMissionCompletionLocked(
+        missionId = missionId,
+        dimensionIndex = dimensionIndex.coerceIn(0, 5),
+        expAwarded = expAwarded.coerceAtLeast(0),
+        date = date,
+        countsTowardDailyCap = countsTowardDailyCap
+      )
+    }
+  }
+
+  private suspend fun toggleMissionCompletionLocked(
+    missionId: String,
+    dimensionIndex: Int,
+    expAwarded: Int = 20,
+    date: String = dayKey.today(),
+    countsTowardDailyCap: Boolean = true
+  ): Boolean {
     refreshDayIfNeeded()
+    val safeDim = dimensionIndex.coerceIn(0, 5)
+    val safeExp = expAwarded.coerceAtLeast(0)
     val existing = completionDao.findCompletion(missionId, date)
     return if (existing != null) {
       completionDao.deleteCompletion(missionId, date)
       CloudSyncHelper.deleteCompletionInBackground(appContext, missionId, date)
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       false
     } else {
       val finalExp = if (countsTowardDailyCap) {
@@ -444,13 +471,13 @@ class BalanceRepository(
           .filter { it.countsTowardDailyCap }
           .sumOf { it.expAwarded }
         val remainingCap = (GamificationStats.DAILY_EXP_CAP - expTodayCapped).coerceAtLeast(0)
-        expAwarded.coerceIn(0, remainingCap)
+        safeExp.coerceIn(0, remainingCap)
       } else {
-        expAwarded.coerceAtLeast(0)
+        safeExp
       }
       val newCompletion = CompletionEntity(
         missionId = missionId,
-        dimensionIndex = dimensionIndex,
+        dimensionIndex = safeDim,
         date = date,
         helpfulRating = null,
         reflectionNote = "",
@@ -462,7 +489,7 @@ class BalanceRepository(
       CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
       assessmentRepository.removeSavedMission(missionId)
       CloudSyncHelper.syncUserAccountInBackground(appContext)
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       true
     }
   }
@@ -478,45 +505,51 @@ class BalanceRepository(
     date: String = dayKey.today(),
     countsTowardDailyCap: Boolean = true
   ): MissionRewardResult? {
-    val freezesBefore = streakFreezeDao.getAllFreezesOnce()
-    val spentExp = freezesBefore.sumOf { it.expSpent.coerceAtLeast(0) }
-    val frozenSet = freezesBefore.map { it.date }.toSet()
+    if (missionId.isBlank()) return null
+    val safeDim = dimensionIndex.coerceIn(0, 5)
+    val safeExp = expAwarded.coerceAtLeast(0)
+    return planMutex.withLock {
+      refreshDayIfNeeded()
+      val freezesBefore = streakFreezeDao.getAllFreezesOnce()
+      val spentExp = freezesBefore.sumOf { it.expSpent.coerceAtLeast(0) }
+      val frozenSet = freezesBefore.map { it.date }.toSet()
 
-    val before = completionDao.getAllCompletions().first().map { it.toDomain() }
-    val oldTotalExp = HexagonCalculator.calculateTotalExp(before, freezeExpSpent = spentExp)
-    val oldLevel = HexagonCalculator.calculateLevel(oldTotalExp)
+      val before = completionDao.getAllCompletions().first().map { it.toDomain() }
+      val oldTotalExp = HexagonCalculator.calculateTotalExp(before, freezeExpSpent = spentExp)
+      val oldLevel = HexagonCalculator.calculateLevel(oldTotalExp)
 
-    val completedNow = toggleMissionCompletion(
-      missionId = missionId,
-      dimensionIndex = dimensionIndex,
-      expAwarded = expAwarded,
-      date = date,
-      countsTowardDailyCap = countsTowardDailyCap
-    )
-    if (!completedNow) return null
+      val completedNow = toggleMissionCompletionLocked(
+        missionId = missionId,
+        dimensionIndex = safeDim,
+        expAwarded = safeExp,
+        date = date,
+        countsTowardDailyCap = countsTowardDailyCap
+      )
+      if (!completedNow) return@withLock null
 
-    val after = completionDao.getAllCompletions().first().map { it.toDomain() }
-    val newTotalExp = HexagonCalculator.calculateTotalExp(after, freezeExpSpent = spentExp)
-    val newLevel = HexagonCalculator.calculateLevel(newTotalExp)
-    val actualExpEarned = (newTotalExp - oldTotalExp).coerceAtLeast(0)
-    val streak = HexagonCalculator.calculateStreak(after, dayKey, frozenSet)
-    val capped = countsTowardDailyCap && actualExpEarned < expAwarded.coerceAtLeast(0)
+      val after = completionDao.getAllCompletions().first().map { it.toDomain() }
+      val newTotalExp = HexagonCalculator.calculateTotalExp(after, freezeExpSpent = spentExp)
+      val newLevel = HexagonCalculator.calculateLevel(newTotalExp)
+      val actualExpEarned = (newTotalExp - oldTotalExp).coerceAtLeast(0)
+      val streak = HexagonCalculator.calculateStreak(after, dayKey, frozenSet)
+      val capped = countsTowardDailyCap && actualExpEarned < safeExp
 
-    return MissionRewardResult(
-      missionId = missionId,
-      expEarned = actualExpEarned,
-      cappedByDailyLimit = capped,
-      newTotalExp = newTotalExp,
-      newLevel = newLevel,
-      leveledUp = newLevel > oldLevel,
-      newStreak = streak,
-      totalCompleted = after.size,
-      message = if (newLevel > oldLevel) {
-        "¡Subiste al Nivel $newLevel (${HexagonCalculator.calculateRank(newLevel)})!"
-      } else {
-        "+$actualExpEarned EXP sumados a tu equilibrio"
-      }
-    )
+      MissionRewardResult(
+        missionId = missionId,
+        expEarned = actualExpEarned,
+        cappedByDailyLimit = capped,
+        newTotalExp = newTotalExp,
+        newLevel = newLevel,
+        leveledUp = newLevel > oldLevel,
+        newStreak = streak,
+        totalCompleted = after.size,
+        message = if (newLevel > oldLevel) {
+          "¡Subiste al Nivel $newLevel (${HexagonCalculator.calculateRank(newLevel)})!"
+        } else {
+          "+$actualExpEarned EXP sumados a tu equilibrio"
+        }
+      )
+    }
   }
 
   /**
@@ -579,7 +612,7 @@ class BalanceRepository(
       val updatedFrozenSet = frozenSet + today
       val updatedStreak = HexagonCalculator.calculateStreak(completions, dayKey, updatedFrozenSet)
       val remainingExp = (currentExp - STREAK_FREEZE_COST_EXP).coerceAtLeast(0)
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+      safeRequestWidgetUpdate()
       StreakFreezeResult(
         success = true,
         message = "Racha protegida. Mañana te esperamos",
@@ -598,54 +631,62 @@ class BalanceRepository(
     expAwarded: Int = 20,
     countsTowardDailyCap: Boolean = true
   ) {
-    refreshDayIfNeeded()
-    val cleanNote = reflectionNote.trim()
-    val existing = completionDao.findCompletion(missionId, date)
-    if (existing != null) {
-      completionDao.updateCompletionFeedback(
-        missionId = missionId,
-        date = date,
-        helpfulRating = rating?.name,
-        reflectionNote = cleanNote
-      )
-      completionDao.findCompletion(missionId, date)?.let { updated ->
-        CloudSyncHelper.syncCompletionInBackground(appContext, updated)
-      }
-    } else {
-      val finalExp = if (countsTowardDailyCap) {
-        val expToday = completionDao.getCompletionsForDate(date).first()
-          .filter { it.countsTowardDailyCap }
-          .sumOf { it.expAwarded }
-        val remainingCap = (GamificationStats.DAILY_EXP_CAP - expToday).coerceAtLeast(0)
-        expAwarded.coerceIn(0, remainingCap)
+    if (missionId.isBlank()) return
+    val safeDim = dimensionIndex.coerceIn(0, 5)
+    val safeExp = expAwarded.coerceAtLeast(0)
+    planMutex.withLock {
+      refreshDayIfNeeded()
+      val cleanNote = reflectionNote.trim()
+      val existing = completionDao.findCompletion(missionId, date)
+      if (existing != null) {
+        completionDao.updateCompletionFeedback(
+          missionId = missionId,
+          date = date,
+          helpfulRating = rating?.name,
+          reflectionNote = cleanNote
+        )
+        completionDao.findCompletion(missionId, date)?.let { updated ->
+          CloudSyncHelper.syncCompletionInBackground(appContext, updated)
+        }
       } else {
-        expAwarded.coerceAtLeast(0)
+        val finalExp = if (countsTowardDailyCap) {
+          val expToday = completionDao.getCompletionsForDate(date).first()
+            .filter { it.countsTowardDailyCap }
+            .sumOf { it.expAwarded }
+          val remainingCap = (GamificationStats.DAILY_EXP_CAP - expToday).coerceAtLeast(0)
+          safeExp.coerceIn(0, remainingCap)
+        } else {
+          safeExp
+        }
+        val newCompletion = CompletionEntity(
+          missionId = missionId,
+          dimensionIndex = safeDim,
+          date = date,
+          helpfulRating = rating?.name,
+          reflectionNote = cleanNote,
+          completedAtMillis = dayKey.currentMillis(),
+          expAwarded = finalExp,
+          countsTowardDailyCap = countsTowardDailyCap
+        )
+        completionDao.insertCompletion(newCompletion)
+        CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
+        assessmentRepository.removeSavedMission(missionId)
+        CloudSyncHelper.syncUserAccountInBackground(appContext)
+        safeRequestWidgetUpdate()
       }
-      val newCompletion = CompletionEntity(
-        missionId = missionId,
-        dimensionIndex = dimensionIndex,
-        date = date,
-        helpfulRating = rating?.name,
-        reflectionNote = cleanNote,
-        completedAtMillis = dayKey.currentMillis(),
-        expAwarded = finalExp,
-        countsTowardDailyCap = countsTowardDailyCap
-      )
-      completionDao.insertCompletion(newCompletion)
-      CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
-      assessmentRepository.removeSavedMission(missionId)
-      CloudSyncHelper.syncUserAccountInBackground(appContext)
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
     }
   }
 
   suspend fun deleteCompletion(missionId: String, date: String = dayKey.today()): Int {
-    val rows = completionDao.deleteCompletion(missionId, date)
-    if (rows > 0) {
-      CloudSyncHelper.deleteCompletionInBackground(appContext, missionId, date)
-      EquilibrioWidgetUpdater.requestUpdate(appContext)
+    if (missionId.isBlank()) return 0
+    return planMutex.withLock {
+      val rows = completionDao.deleteCompletion(missionId, date)
+      if (rows > 0) {
+        CloudSyncHelper.deleteCompletionInBackground(appContext, missionId, date)
+        safeRequestWidgetUpdate()
+      }
+      rows
     }
-    return rows
   }
 
   suspend fun insertCompletion(
@@ -657,19 +698,20 @@ class BalanceRepository(
     expAwarded: Int = 20,
     countsTowardDailyCap: Boolean = true
   ): Long {
+    if (missionId.isBlank()) return 0L
     val newCompletion = CompletionEntity(
       missionId = missionId,
-      dimensionIndex = dimensionIndex,
+      dimensionIndex = dimensionIndex.coerceIn(0, 5),
       date = date,
       helpfulRating = rating?.name,
       reflectionNote = reflectionNote.trim(),
       completedAtMillis = dayKey.currentMillis(),
-      expAwarded = expAwarded,
+      expAwarded = expAwarded.coerceAtLeast(0),
       countsTowardDailyCap = countsTowardDailyCap
     )
     val id = completionDao.insertCompletion(newCompletion)
     CloudSyncHelper.syncCompletionInBackground(appContext, newCompletion)
-    EquilibrioWidgetUpdater.requestUpdate(appContext)
+    safeRequestWidgetUpdate()
     return id
   }
 
@@ -691,7 +733,7 @@ class BalanceRepository(
 
   fun updateAppPreferences(prefs: AppPreferences) {
     assessmentRepository.updateAppPreferences(prefs)
-    EquilibrioWidgetUpdater.requestUpdate(appContext)
+    safeRequestWidgetUpdate()
     CloudSyncHelper.syncUserAccountInBackground(appContext)
   }
 

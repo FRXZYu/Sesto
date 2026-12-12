@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.EquilibrioRestorationSkeleton
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.EditorialSerif
@@ -217,7 +218,6 @@ fun EmailAuthScreen(
             interactionSource = backInteraction,
             shape = CircleShape,
             color = eqColors.surfaceCard,
-            border = BorderStroke(1.dp, eqColors.border),
             modifier = Modifier
               .size(48.dp)
               .bouncyScale(backInteraction, scaleDown = 0.88f)
@@ -239,7 +239,7 @@ fun EmailAuthScreen(
             text = "Equilibrio",
             fontFamily = EditorialSerif,
             fontWeight = FontWeight.Bold,
-            fontSize = 23.sp,
+            fontSize = 20.sp,
             color = eqColors.loginInk
           )
         }
@@ -284,7 +284,6 @@ fun EmailAuthScreen(
         Surface(
           shape = CircleShape,
           color = eqColors.surfaceVariant,
-          border = BorderStroke(1.dp, eqColors.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
@@ -328,10 +327,8 @@ fun EmailAuthScreen(
 
         // Tarjeta del formulario
         Surface(
-          shape = RoundedCornerShape(24.dp),
+          shape = RoundedCornerShape(26.dp),
           color = eqColors.surfaceCard,
-          border = BorderStroke(1.dp, eqColors.border),
-          shadowElevation = 2.dp,
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(
@@ -361,12 +358,14 @@ fun EmailAuthScreen(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next
               ),
-              shape = RoundedCornerShape(16.dp),
+              shape = RoundedCornerShape(18.dp),
               colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = eqColors.accentPrimary,
-                unfocusedBorderColor = eqColors.border,
-                focusedContainerColor = eqColors.surfaceCard,
-                unfocusedContainerColor = eqColors.surfaceCard,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                disabledBorderColor = Color.Transparent,
+                focusedContainerColor = eqColors.surfaceElevated,
+                unfocusedContainerColor = eqColors.surfaceVariant,
+                disabledContainerColor = eqColors.surfaceVariant,
                 focusedTextColor = eqColors.textPrimary,
                 unfocusedTextColor = eqColors.textPrimary,
                 focusedLabelColor = eqColors.accentPrimary,
@@ -417,12 +416,14 @@ fun EmailAuthScreen(
                   if (mode == EmailAuthMode.SIGN_IN) submitAuth()
                 }
               ),
-              shape = RoundedCornerShape(16.dp),
+              shape = RoundedCornerShape(18.dp),
               colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = eqColors.accentPrimary,
-                unfocusedBorderColor = eqColors.border,
-                focusedContainerColor = eqColors.surfaceCard,
-                unfocusedContainerColor = eqColors.surfaceCard,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                disabledBorderColor = Color.Transparent,
+                focusedContainerColor = eqColors.surfaceElevated,
+                unfocusedContainerColor = eqColors.surfaceVariant,
+                disabledContainerColor = eqColors.surfaceVariant,
                 focusedTextColor = eqColors.textPrimary,
                 unfocusedTextColor = eqColors.textPrimary,
                 focusedLabelColor = eqColors.accentPrimary,
@@ -460,12 +461,14 @@ fun EmailAuthScreen(
                 keyboardActions = KeyboardActions(
                   onDone = { submitAuth() }
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = eqColors.accentPrimary,
-                  unfocusedBorderColor = eqColors.border,
-                  focusedContainerColor = eqColors.surfaceCard,
-                  unfocusedContainerColor = eqColors.surfaceCard,
+                  focusedBorderColor = Color.Transparent,
+                  unfocusedBorderColor = Color.Transparent,
+                  disabledBorderColor = Color.Transparent,
+                  focusedContainerColor = eqColors.surfaceElevated,
+                  unfocusedContainerColor = eqColors.surfaceVariant,
+                  disabledContainerColor = eqColors.surfaceVariant,
                   focusedTextColor = eqColors.textPrimary,
                   unfocusedTextColor = eqColors.textPrimary,
                   focusedLabelColor = eqColors.accentPrimary,
@@ -499,7 +502,7 @@ fun EmailAuthScreen(
 
             AnimatedVisibility(visible = combinedError != null) {
               Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier
                   .fillMaxWidth()
@@ -516,9 +519,8 @@ fun EmailAuthScreen(
 
             AnimatedVisibility(visible = infoMessage != null) {
               Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = eqColors.successContainer,
-                border = BorderStroke(1.dp, eqColors.successBorder),
                 modifier = Modifier
                   .fillMaxWidth()
                   .testTag("email_auth_info_banner")
@@ -530,6 +532,10 @@ fun EmailAuthScreen(
                   modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
               }
+            }
+
+            AnimatedVisibility(visible = isExternalLoading) {
+              EquilibrioRestorationSkeleton()
             }
 
             Button(
@@ -546,6 +552,7 @@ fun EmailAuthScreen(
                 containerColor = eqColors.loginInk,
                 contentColor = eqColors.loginOnInk
               ),
+              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
               contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
               modifier = Modifier
                 .fillMaxWidth()
@@ -564,8 +571,7 @@ fun EmailAuthScreen(
                 Text(
                   text = if (isExternalLoading) "Restaurando tu cuenta..." else "Conectando...",
                   style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
+                    fontWeight = FontWeight.SemiBold
                   ),
                   color = eqColors.loginOnInk
                 )
@@ -573,8 +579,7 @@ fun EmailAuthScreen(
                 Text(
                   text = if (mode == EmailAuthMode.SIGN_IN) "Iniciar sesión" else "Crear cuenta",
                   style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
+                    fontWeight = FontWeight.SemiBold
                   ),
                   color = eqColors.loginOnInk
                 )
@@ -639,7 +644,6 @@ private fun ModePillButton(
     interactionSource = interaction,
     shape = CircleShape,
     color = bg,
-    shadowElevation = if (selected) 2.dp else 0.dp,
     modifier = modifier
       .minimumInteractiveComponentSize()
       .bouncyScale(interaction, scaleDown = 0.96f)

@@ -19,7 +19,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,13 +76,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -368,7 +367,6 @@ private fun SettingsTopBar(
       interactionSource = backInteraction,
       shape = CircleShape,
       color = eqColors.surfaceCard,
-      border = BorderStroke(1.dp, eqColors.border),
       modifier = Modifier
         .size(48.dp)
         .bouncyScale(backInteraction, scaleDown = 0.88f)
@@ -389,10 +387,7 @@ private fun SettingsTopBar(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = title,
-        style = MaterialTheme.typography.headlineSmall.copy(
-          fontWeight = FontWeight.Bold,
-          fontSize = 22.sp
-        ),
+        style = MaterialTheme.typography.titleLarge,
         color = eqColors.textPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
@@ -477,10 +472,8 @@ private fun SettingsHubCard(
   Surface(
     onClick = onClick,
     interactionSource = interaction,
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(18.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
     modifier = Modifier
       .fillMaxWidth()
       .minimumInteractiveComponentSize()
@@ -513,10 +506,7 @@ private fun SettingsHubCard(
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = section.title,
-          style = MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp
-          ),
+          style = MaterialTheme.typography.titleMedium,
           color = eqColors.textPrimary
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -532,7 +522,7 @@ private fun SettingsHubCard(
       if (badgeLabel.isNotBlank()) {
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(12.dp),
           color = eqColors.surfaceVariant
         ) {
           Text(
@@ -606,7 +596,7 @@ private fun AppearanceDetailScreen(
   val systemInteraction = rememberBounceInteractionSource()
   val isSystemSelected = currentMode == AppThemeMode.SYSTEM
   val systemBg by animateColorAsState(
-    targetValue = if (isSystemSelected) eqColors.heroSurface else eqColors.surfaceCard,
+    targetValue = if (isSystemSelected) eqColors.secondaryContainer else eqColors.surfaceCard,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
     label = "theme_system_bg"
   )
@@ -614,12 +604,8 @@ private fun AppearanceDetailScreen(
   Surface(
     onClick = { onSelectMode(AppThemeMode.SYSTEM) },
     interactionSource = systemInteraction,
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = systemBg,
-    border = BorderStroke(
-      width = if (isSystemSelected) 1.5.dp else 1.dp,
-      color = if (isSystemSelected) eqColors.accentPrimary else eqColors.border
-    ),
     modifier = Modifier
       .fillMaxWidth()
       .minimumInteractiveComponentSize()
@@ -635,7 +621,7 @@ private fun AppearanceDetailScreen(
       Icon(
         imageVector = Icons.Outlined.Contrast,
         contentDescription = null,
-        tint = if (isSystemSelected) eqColors.onHeroSurface else eqColors.accentPrimary,
+        tint = if (isSystemSelected) eqColors.accentText else eqColors.accentPrimary,
         modifier = Modifier.size(22.dp)
       )
       Spacer(modifier = Modifier.width(12.dp))
@@ -643,19 +629,19 @@ private fun AppearanceDetailScreen(
         Text(
           text = "Automático del sistema",
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = if (isSystemSelected) eqColors.onHeroSurface else eqColors.textPrimary
+          color = if (isSystemSelected) eqColors.onSecondaryContainer else eqColors.textPrimary
         )
         Text(
           text = "Se adapta al modo claro u oscuro de tu dispositivo",
           style = MaterialTheme.typography.bodySmall,
-          color = if (isSystemSelected) eqColors.onHeroSurface.copy(alpha = 0.78f) else eqColors.textSecondary
+          color = if (isSystemSelected) eqColors.onSecondaryContainer.copy(alpha = 0.80f) else eqColors.textSecondary
         )
       }
       if (isSystemSelected) {
         Icon(
           imageVector = Icons.Filled.CheckCircle,
           contentDescription = "Seleccionado",
-          tint = eqColors.onHeroSurface,
+          tint = eqColors.accentText,
           modifier = Modifier.size(20.dp)
         )
       }
@@ -675,7 +661,7 @@ private fun ThemeModeOptionCard(
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
   val bg by animateColorAsState(
-    targetValue = if (isSelected) eqColors.heroSurface else eqColors.surfaceCard,
+    targetValue = if (isSelected) eqColors.secondaryContainer else eqColors.surfaceCard,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
     label = "theme_card_$title"
   )
@@ -688,13 +674,8 @@ private fun ThemeModeOptionCard(
   Surface(
     onClick = onClick,
     interactionSource = interaction,
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(18.dp),
     color = bg,
-    border = BorderStroke(
-      width = if (isSelected) 1.5.dp else 1.dp,
-      color = if (isSelected) eqColors.accentPrimary else eqColors.border
-    ),
-    shadowElevation = if (isSelected) 3.dp else 1.dp,
     modifier = modifier
       .minimumInteractiveComponentSize()
       .bouncyScale(interaction, scaleDown = 0.94f)
@@ -714,14 +695,14 @@ private fun ThemeModeOptionCard(
             .size(42.dp)
             .clip(CircleShape)
             .background(
-              if (isSelected) eqColors.onHeroSurface.copy(alpha = 0.14f) else eqColors.surfaceVariant
+              if (isSelected) eqColors.surfaceCard else eqColors.surfaceVariant
             ),
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isSelected) eqColors.onHeroSurface else eqColors.accentPrimary,
+            tint = if (isSelected) eqColors.accentText else eqColors.accentPrimary,
             modifier = Modifier.size(22.dp)
           )
         }
@@ -730,7 +711,7 @@ private fun ThemeModeOptionCard(
           Icon(
             imageVector = Icons.Filled.CheckCircle,
             contentDescription = "Seleccionado",
-            tint = eqColors.onHeroSurface,
+            tint = eqColors.accentText,
             modifier = Modifier
               .size(20.dp)
               .graphicsLayer {
@@ -746,13 +727,13 @@ private fun ThemeModeOptionCard(
       Text(
         text = title,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = if (isSelected) eqColors.onHeroSurface else eqColors.textPrimary
+        color = if (isSelected) eqColors.onSecondaryContainer else eqColors.textPrimary
       )
       Spacer(modifier = Modifier.height(4.dp))
       Text(
         text = description,
         style = MaterialTheme.typography.bodySmall,
-        color = if (isSelected) eqColors.onHeroSurface.copy(alpha = 0.78f) else eqColors.textSecondary,
+        color = if (isSelected) eqColors.onSecondaryContainer.copy(alpha = 0.80f) else eqColors.textSecondary,
         lineHeight = 18.sp
       )
     }
@@ -778,12 +759,8 @@ private fun NotificationsDetailScreen(
   val formattedTime = String.format(Locale.US, "%02d:%02d", prefs.dailyReminderHour, prefs.dailyReminderMinute)
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = if (prefs.dailyReminderEnabled && hasPermission) eqColors.successContainer else eqColors.surfaceVariant,
-    border = BorderStroke(
-      1.dp,
-      if (prefs.dailyReminderEnabled && hasPermission) eqColors.successBorder else eqColors.border
-    ),
     modifier = Modifier.fillMaxWidth()
   ) {
     Row(
@@ -842,10 +819,8 @@ private fun HabitsDetailScreen(
 
   // 3a. Primer día de la semana (Domingo o Lunes)
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(modifier = Modifier.padding(18.dp)) {
@@ -906,10 +881,8 @@ private fun HabitsDetailScreen(
 
   // 3b. Objetivo diario (NO la meta del mes)
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(modifier = Modifier.padding(18.dp)) {
@@ -933,7 +906,7 @@ private fun HabitsDetailScreen(
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = eqColors.heroSurface
+          color = eqColors.surfaceVariant
         ) {
           Text(
             text = "${appPreferences.dailyGoalCount} / día",
@@ -941,7 +914,7 @@ private fun HabitsDetailScreen(
               fontWeight = FontWeight.Bold,
               fontFeatureSettings = "tnum"
             ),
-            color = eqColors.onHeroSurface,
+            color = eqColors.accentText,
             modifier = Modifier
               .padding(horizontal = 12.dp, vertical = 7.dp)
               .testTag("txt_daily_goal_count")
@@ -972,7 +945,6 @@ private fun HabitsDetailScreen(
           interactionSource = minusInteraction,
           shape = CircleShape,
           color = eqColors.surfaceVariant,
-          border = BorderStroke(1.dp, eqColors.border),
           modifier = Modifier
             .size(48.dp)
             .bouncyScale(minusInteraction, scaleDown = 0.88f)
@@ -1003,7 +975,6 @@ private fun HabitsDetailScreen(
               interactionSource = chipInteraction,
               shape = RoundedCornerShape(12.dp),
               color = if (selected) eqColors.accentPrimary else eqColors.surfaceVariant,
-              border = BorderStroke(1.dp, if (selected) eqColors.accentPrimary else eqColors.border),
               modifier = Modifier
                 .size(36.dp)
                 .bouncyScale(chipInteraction, scaleDown = 0.88f)
@@ -1036,7 +1007,6 @@ private fun HabitsDetailScreen(
           interactionSource = plusInteraction,
           shape = CircleShape,
           color = eqColors.surfaceVariant,
-          border = BorderStroke(1.dp, eqColors.border),
           modifier = Modifier
             .size(48.dp)
             .bouncyScale(plusInteraction, scaleDown = 0.88f)
@@ -1057,10 +1027,8 @@ private fun HabitsDetailScreen(
 
   // 3c. Confirmación de hábitos (encendida por defecto)
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
     modifier = Modifier.fillMaxWidth()
   ) {
     Row(
@@ -1114,10 +1082,10 @@ private fun HabitsDetailScreen(
         colors = SwitchDefaults.colors(
           checkedThumbColor = eqColors.onAccentPrimary,
           checkedTrackColor = eqColors.accentPrimary,
-          checkedBorderColor = eqColors.accentPrimary,
+          checkedBorderColor = Color.Transparent,
           uncheckedThumbColor = eqColors.textSecondary,
           uncheckedTrackColor = eqColors.surfaceVariant,
-          uncheckedBorderColor = eqColors.border
+          uncheckedBorderColor = Color.Transparent
         ),
         modifier = Modifier.testTag("switch_confirm_habits")
       )
@@ -1136,7 +1104,7 @@ private fun WeekStartOptionCard(
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
   val bg by animateColorAsState(
-    targetValue = if (isSelected) eqColors.heroSurface else eqColors.surfaceVariant,
+    targetValue = if (isSelected) eqColors.secondaryContainer else eqColors.surfaceVariant,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
     label = "week_start_bg_$label"
   )
@@ -1144,9 +1112,8 @@ private fun WeekStartOptionCard(
   Surface(
     onClick = onClick,
     interactionSource = interaction,
-    shape = RoundedCornerShape(16.dp),
+    shape = RoundedCornerShape(18.dp),
     color = bg,
-    border = BorderStroke(1.dp, if (isSelected) eqColors.accentPrimary else eqColors.border),
     modifier = modifier
       .minimumInteractiveComponentSize()
       .bouncyScale(interaction, scaleDown = 0.94f)
@@ -1164,13 +1131,13 @@ private fun WeekStartOptionCard(
         Text(
           text = label,
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = if (isSelected) eqColors.onHeroSurface else eqColors.textPrimary
+          color = if (isSelected) eqColors.onSecondaryContainer else eqColors.textPrimary
         )
         if (isSelected) {
           Icon(
             imageVector = Icons.Default.Check,
             contentDescription = "Seleccionado",
-            tint = eqColors.onHeroSurface,
+            tint = eqColors.accentText,
             modifier = Modifier.size(16.dp)
           )
         }
@@ -1178,8 +1145,8 @@ private fun WeekStartOptionCard(
       Spacer(modifier = Modifier.height(4.dp))
       Text(
         text = sequence,
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-        color = if (isSelected) eqColors.onHeroSurface.copy(alpha = 0.78f) else eqColors.textSecondary
+        style = MaterialTheme.typography.labelSmall,
+        color = if (isSelected) eqColors.onSecondaryContainer.copy(alpha = 0.80f) else eqColors.textSecondary
       )
     }
   }
@@ -1211,10 +1178,8 @@ private fun SyncDetailScreen(
   }
 
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(modifier = Modifier.padding(18.dp)) {
@@ -1249,7 +1214,7 @@ private fun SyncDetailScreen(
       }
 
       Spacer(modifier = Modifier.height(14.dp))
-      HorizontalDivider(color = eqColors.border)
+      HorizontalDivider(color = eqColors.surfaceVariant)
       Spacer(modifier = Modifier.height(14.dp))
 
       Button(
@@ -1265,10 +1230,11 @@ private fun SyncDetailScreen(
         },
         enabled = !isSyncing,
         interactionSource = syncNowInteraction,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         colors = ButtonDefaults.buttonColors(
-          containerColor = eqColors.heroSurface,
-          contentColor = eqColors.onHeroSurface
+          containerColor = eqColors.surfaceVariant,
+          contentColor = eqColors.textPrimary
         ),
         contentPadding = PaddingValues(vertical = 13.dp),
         modifier = Modifier
@@ -1280,7 +1246,7 @@ private fun SyncDetailScreen(
         if (isSyncing) {
           CircularProgressIndicator(
             modifier = Modifier.size(18.dp),
-            color = eqColors.onHeroSurface,
+            color = eqColors.accentPrimary,
             strokeWidth = 2.dp
           )
           Spacer(modifier = Modifier.width(8.dp))
@@ -1307,12 +1273,12 @@ private fun SyncDetailScreen(
         Text(
           text = lastSyncStatus.orEmpty(),
           style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-          color = eqColors.accentPrimary
+          color = eqColors.accentText
         )
       }
 
       Spacer(modifier = Modifier.height(14.dp))
-      HorizontalDivider(color = eqColors.border)
+      HorizontalDivider(color = eqColors.surfaceVariant)
       Spacer(modifier = Modifier.height(14.dp))
 
       Text(
@@ -1322,7 +1288,7 @@ private fun SyncDetailScreen(
       )
       Spacer(modifier = Modifier.height(8.dp))
 
-      OutlinedTextField(
+      TextField(
         value = emailInput,
         onValueChange = { emailInput = it },
         placeholder = { Text("tucorreo@ejemplo.com") },
@@ -1335,12 +1301,12 @@ private fun SyncDetailScreen(
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-        shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border,
-          focusedContainerColor = eqColors.surfaceCard,
-          unfocusedContainerColor = eqColors.surfaceCard,
+        shape = RoundedCornerShape(12.dp),
+        colors = TextFieldDefaults.colors(
+          focusedContainerColor = eqColors.surfaceVariant,
+          unfocusedContainerColor = eqColors.surfaceVariant,
+          focusedIndicatorColor = Color.Transparent,
+          unfocusedIndicatorColor = Color.Transparent,
           focusedTextColor = eqColors.textPrimary,
           unfocusedTextColor = eqColors.textPrimary,
           focusedPlaceholderColor = eqColors.textTertiary,
@@ -1361,7 +1327,8 @@ private fun SyncDetailScreen(
         },
         enabled = isValidEmail,
         interactionSource = saveInteraction,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         colors = ButtonDefaults.buttonColors(
           containerColor = eqColors.accentPrimary,
           contentColor = eqColors.onAccentPrimary
@@ -1388,7 +1355,7 @@ private fun SyncDetailScreen(
       Spacer(modifier = Modifier.height(12.dp))
 
       Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = eqColors.surfaceVariant,
         modifier = Modifier.fillMaxWidth()
       ) {
@@ -1401,17 +1368,23 @@ private fun SyncDetailScreen(
       }
 
       if (onSignOut != null) {
+        var isSigningOut by remember { mutableStateOf(false) }
         Spacer(modifier = Modifier.height(14.dp))
-        OutlinedButton(
+        Button(
           onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onSignOut()
+            if (!isSigningOut) {
+              isSigningOut = true
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              onSignOut()
+            }
           },
+          enabled = !isSigningOut,
           interactionSource = signOutInteraction,
-          shape = RoundedCornerShape(16.dp),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-          colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = MaterialTheme.colorScheme.error
+          shape = RoundedCornerShape(18.dp),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.alertContainer,
+            contentColor = eqColors.alertText
           ),
           contentPadding = PaddingValues(vertical = 12.dp),
           modifier = Modifier
@@ -1460,164 +1433,169 @@ private fun ProfileAndGoalDetailScreen(
   val saveIdentityInteraction = rememberBounceInteractionSource()
   val editGoalInteraction = rememberBounceInteractionSource()
 
-  Surface(
-    shape = RoundedCornerShape(22.dp),
-    color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
-    modifier = Modifier.fillMaxWidth()
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    Column(modifier = Modifier.padding(18.dp)) {
-      Text(
-        text = "Tu identidad",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = eqColors.textPrimary
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-
-      OutlinedTextField(
-        value = editedName,
-        onValueChange = { editedName = it },
-        label = { Text("Nombre") },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = eqColors.accentPrimary,
-          unfocusedBorderColor = eqColors.border,
-          focusedContainerColor = eqColors.surfaceCard,
-          unfocusedContainerColor = eqColors.surfaceCard,
-          focusedTextColor = eqColors.textPrimary,
-          unfocusedTextColor = eqColors.textPrimary,
-          focusedLabelColor = eqColors.accentPrimary,
-          unfocusedLabelColor = eqColors.textSecondary,
-          cursorColor = eqColors.accentPrimary
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("input_settings_profile_name")
-      )
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      Text(
-        text = "Signo zodiacal",
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = eqColors.textPrimary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        AllZodiacSigns.forEach { sign ->
-          val isSelected = sign.name == selectedZodiac.name
-          val chipInteraction = rememberBounceInteractionSource()
-          Surface(
-            onClick = {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              selectedZodiac = sign
-            },
-            interactionSource = chipInteraction,
-            shape = RoundedCornerShape(12.dp),
-            color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
-            border = BorderStroke(1.dp, if (isSelected) eqColors.accentPrimary else eqColors.border),
-            modifier = Modifier.bouncyScale(chipInteraction, scaleDown = 0.92f)
-          ) {
-            Text(
-              text = "${sign.symbol} ${sign.name}",
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-              ),
-              color = if (isSelected) eqColors.onAccentPrimary else eqColors.textPrimary,
-              modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-            )
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(16.dp))
-
-      Button(
-        onClick = {
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onSaveIdentity(editedName.trim(), selectedZodiac.name, selectedZodiac.symbol)
-        },
-        enabled = editedName.isNotBlank(),
-        interactionSource = saveIdentityInteraction,
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = eqColors.accentPrimary,
-          contentColor = eqColors.onAccentPrimary
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .bouncyScale(saveIdentityInteraction, scaleDown = 0.95f)
-          .testTag("btn_save_profile_identity")
-      ) {
-        Text("Guardar perfil", fontWeight = FontWeight.Bold)
-      }
-    }
-  }
-
-  Surface(
-    shape = RoundedCornerShape(22.dp),
-    color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 1.dp,
-    modifier = Modifier.fillMaxWidth()
-  ) {
-    Column(modifier = Modifier.padding(18.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-          imageVector = Icons.Outlined.Flag,
-          contentDescription = null,
-          tint = eqColors.accentPrimary,
-          modifier = Modifier.size(19.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
+    Surface(
+      shape = RoundedCornerShape(26.dp),
+      color = eqColors.surfaceCard,
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(18.dp)) {
         Text(
-          text = "Meta del mes actual",
+          text = "Tu identidad",
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
           color = eqColors.textPrimary
         )
-      }
-      Spacer(modifier = Modifier.height(8.dp))
-      Text(
-        text = userProfile.monthlyGoal.ifBlank { "Quiero ser mi mejor versión" },
-        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = eqColors.textPrimary
-      )
-      if (lastGoalChangeReason.isNotBlank()) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        TextField(
+          value = editedName,
+          onValueChange = { editedName = it },
+          label = { Text("Nombre") },
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          colors = TextFieldDefaults.colors(
+            focusedContainerColor = eqColors.surfaceVariant,
+            unfocusedContainerColor = eqColors.surfaceVariant,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedTextColor = eqColors.textPrimary,
+            unfocusedTextColor = eqColors.textPrimary,
+            focusedLabelColor = eqColors.accentText,
+            unfocusedLabelColor = eqColors.textSecondary,
+            cursorColor = eqColors.accentPrimary
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("input_settings_profile_name")
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         Text(
-          text = "Último motivo del cambio: \"$lastGoalChangeReason\"",
-          style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-          color = eqColors.textSecondary
+          text = "Signo zodiacal",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+          color = eqColors.textPrimary
         )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          AllZodiacSigns.forEach { sign ->
+            val isSelected = sign.name == selectedZodiac.name
+            val chipInteraction = rememberBounceInteractionSource()
+            Surface(
+              onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                selectedZodiac = sign
+              },
+              interactionSource = chipInteraction,
+              shape = RoundedCornerShape(12.dp),
+              color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
+              modifier = Modifier.bouncyScale(chipInteraction, scaleDown = 0.92f)
+            ) {
+              Text(
+                text = "${sign.symbol} ${sign.name}",
+                style = MaterialTheme.typography.labelMedium.copy(
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (isSelected) eqColors.onAccentPrimary else eqColors.textPrimary,
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSaveIdentity(editedName.trim(), selectedZodiac.name, selectedZodiac.symbol)
+          },
+          enabled = editedName.isNotBlank(),
+          interactionSource = saveIdentityInteraction,
+          shape = RoundedCornerShape(18.dp),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.accentPrimary,
+            contentColor = eqColors.onAccentPrimary
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .bouncyScale(saveIdentityInteraction, scaleDown = 0.95f)
+            .testTag("btn_save_profile_identity")
+        ) {
+          Text("Guardar perfil", fontWeight = FontWeight.Bold)
+        }
       }
-      Spacer(modifier = Modifier.height(12.dp))
-      OutlinedButton(
-        onClick = {
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onOpenEditMonthlyGoal()
-        },
-        interactionSource = editGoalInteraction,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, eqColors.accentPrimary),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = eqColors.accentPrimary),
-        modifier = Modifier
-          .fillMaxWidth()
-          .bouncyScale(editGoalInteraction, scaleDown = 0.94f)
-          .testTag("btn_settings_edit_monthly_goal")
-      ) {
-        Icon(
-          imageVector = Icons.Default.Edit,
-          contentDescription = null,
-          modifier = Modifier.size(16.dp)
+    }
+
+    Surface(
+      shape = RoundedCornerShape(26.dp),
+      color = eqColors.surfaceCard,
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector = Icons.Outlined.Flag,
+            contentDescription = null,
+            tint = eqColors.accentPrimary,
+            modifier = Modifier.size(19.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Meta del mes actual",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+          text = userProfile.monthlyGoal.ifBlank { "Quiero ser mi mejor versión" },
+          style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+          color = eqColors.textPrimary
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Cambiar meta del mes", fontWeight = FontWeight.Bold)
+        if (lastGoalChangeReason.isNotBlank()) {
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = "Último motivo del cambio: \"$lastGoalChangeReason\"",
+            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+            color = eqColors.textSecondary
+          )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onOpenEditMonthlyGoal()
+          },
+          interactionSource = editGoalInteraction,
+          shape = RoundedCornerShape(12.dp),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.surfaceVariant,
+            contentColor = eqColors.accentText
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .bouncyScale(editGoalInteraction, scaleDown = 0.94f)
+            .testTag("btn_settings_edit_monthly_goal")
+        ) {
+          Icon(
+            imageVector = Icons.Default.Edit,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Cambiar meta del mes", fontWeight = FontWeight.Bold)
+        }
       }
     }
   }
@@ -1643,8 +1621,6 @@ private fun AboutDetailScreen() {
   Surface(
     shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.border),
-    shadowElevation = 2.dp,
     modifier = Modifier
       .fillMaxWidth()
       .testTag("card_about_dedication")
@@ -1679,10 +1655,10 @@ private fun AboutDetailScreen() {
 
       Text(
         text = "Equilibrio",
-        style = MaterialTheme.typography.headlineMedium.copy(
+        style = MaterialTheme.typography.headlineLarge.copy(
           fontFamily = EditorialSerif,
           fontWeight = FontWeight.Bold,
-          fontSize = 28.sp
+          fontSize = 32.sp
         ),
         color = eqColors.textPrimary
       )
@@ -1691,10 +1667,10 @@ private fun AboutDetailScreen() {
 
       Text(
         text = "Esta aplicación está única y diseñadamente para Kirenia Gutierrez, con cariño: Juan Burdick",
-        style = MaterialTheme.typography.titleMedium.copy(
+        style = MaterialTheme.typography.titleLarge.copy(
           fontFamily = EditorialSerif,
-          fontSize = 19.sp,
-          lineHeight = 29.sp,
+          fontSize = 20.sp,
+          lineHeight = 28.sp,
           fontWeight = FontWeight.Medium
         ),
         color = eqColors.textPrimary,
