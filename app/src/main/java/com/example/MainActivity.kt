@@ -144,6 +144,9 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           onOpenEmailSignIn = {
             viewModel.openEmailAuth()
           },
+          onRequiresPasswordLink = { email, credential ->
+            viewModel.onGoogleRequiresPasswordLink(email, credential)
+          },
           isExternalLoading = state.isRestoring,
           externalError = state.errorMessage
         )
@@ -157,7 +160,10 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           onBack = { viewModel.backFromEmailAuth() },
           onAuthSuccess = { viewModel.onContinueWithEmail() },
           isExternalLoading = state.isRestoring,
-          externalError = state.errorMessage
+          externalError = state.errorMessage,
+          prefilledEmail = state.prefilledEmail,
+          pendingGoogleLink = state.pendingGoogleLink,
+          externalInfoMessage = state.infoMessage
         )
       }
 
@@ -306,6 +312,9 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           },
           onUpdateProfileIdentity = { name, zodiacSign, zodiacSymbol ->
             viewModel.onUpdateProfileIdentity(name, zodiacSign, zodiacSymbol)
+          },
+          onUpdateProfilePhoto = { photoUri ->
+            viewModel.onUpdateProfilePhoto(photoUri)
           },
           onSyncNow = { onComplete ->
             viewModel.syncNow(onComplete)

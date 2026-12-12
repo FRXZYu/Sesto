@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.credentials.CredentialManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -19,6 +26,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,9 +62,11 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flag
@@ -65,9 +75,12 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +88,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -84,33 +98,46 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.example.BuildConfig
+import com.example.data.AccountAuthCoordinator
 import com.example.data.AppPreferences
 import com.example.data.AppThemeMode
 import com.example.data.FirstDayOfWeek
 import com.example.data.NotificationPreferences
+import com.example.data.ProfilePhotoStorage
 import com.example.model.AllZodiacSigns
 import com.example.model.UserProfile
 import com.example.notifications.NotificationHelper
@@ -119,8 +146,13 @@ import com.example.ui.components.bouncyScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.equilibrioColors
+import com.example.updater.AppUpdateManager
+import com.example.updater.AppUpdateState
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class SettingsSection(
   val title: String,
@@ -171,6 +203,7 @@ fun SettingsScreen(
   onUpdateNotificationPreferences: (NotificationPreferences) -> Unit,
   onFreezeStreak: () -> Unit,
   onUpdateProfileIdentity: (name: String, zodiacSign: String, zodiacSymbol: String) -> Unit,
+  onUpdateProfilePhoto: (String?) -> Unit = {},
   onOpenEditMonthlyGoal: () -> Unit,
   onShowFeedback: (String) -> Unit,
   onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
@@ -328,6 +361,10 @@ fun SettingsScreen(
                       onUpdateProfileIdentity(name, zodiacSign, zodiacSymbol)
                       onShowFeedback("Perfil actualizado")
                     },
+                    onUpdatePhoto = { photoUri ->
+                      onUpdateProfilePhoto(photoUri)
+                      onShowFeedback(if (photoUri == null) "Foto de perfil quitada" else "Foto de perfil actualizada")
+                    },
                     onOpenEditMonthlyGoal = onOpenEditMonthlyGoal
                   )
                 }
@@ -431,7 +468,7 @@ private fun SettingsHubList(
     SettingsSection.HABITS to "${appPreferences.dailyGoalCount}/día",
     SettingsSection.SYNC to appPreferences.accountEmail.ifBlank { "Sin correo" },
     SettingsSection.PROFILE to userProfile.name.ifBlank { "Tu perfil" },
-    SettingsSection.ABOUT to "v1.0"
+    SettingsSection.ABOUT to "v${BuildConfig.VERSION_NAME}"
   )
 
   SettingsSection.entries.forEachIndexed { index, section ->
@@ -1352,6 +1389,12 @@ private fun SyncDetailScreen(
         )
       }
 
+      Spacer(modifier = Modifier.height(14.dp))
+      HorizontalDivider(color = eqColors.surfaceVariant)
+      Spacer(modifier = Modifier.height(14.dp))
+
+      LinkedMethodsSection()
+
       Spacer(modifier = Modifier.height(12.dp))
 
       Surface(
@@ -1409,6 +1452,206 @@ private fun SyncDetailScreen(
   }
 }
 
+private tailrec fun Context.findSettingsActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findSettingsActivity()
+  else -> null
+}
+
+@Composable
+private fun LinkedMethodsSection() {
+  val eqColors = MaterialTheme.equilibrioColors
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var summary by remember { mutableStateOf(AccountAuthCoordinator.summarizeLinkedProviders(context)) }
+  var isLinking by remember { mutableStateOf(false) }
+  var showPasswordForm by remember { mutableStateOf(false) }
+  var newPassword by remember { mutableStateOf("") }
+  var linkFeedback by remember { mutableStateOf<String?>(null) }
+
+  LaunchedEffect(Unit) {
+    summary = AccountAuthCoordinator.summarizeLinkedProviders(context)
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(
+      text = "Métodos vinculados (una sola cuenta)",
+      style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+      color = eqColors.textPrimary
+    )
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (summary.hasGoogle) eqColors.successContainer else eqColors.surfaceVariant,
+        modifier = Modifier.weight(1f)
+      ) {
+        Text(
+          text = if (summary.hasGoogle) "Google: conectado" else "Google: sin vincular",
+          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+          color = if (summary.hasGoogle) eqColors.successStrongText else eqColors.textSecondary,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+        )
+      }
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (summary.hasPassword) eqColors.successContainer else eqColors.surfaceVariant,
+        modifier = Modifier.weight(1f)
+      ) {
+        Text(
+          text = if (summary.hasPassword) "Correo: conectado" else "Correo: sin clave",
+          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+          color = if (summary.hasPassword) eqColors.successStrongText else eqColors.textSecondary,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+        )
+      }
+    }
+
+    if (!summary.hasGoogle && summary.email.isNotBlank()) {
+      Button(
+        onClick = {
+          if (!isLinking) {
+            val activity = context.findSettingsActivity()
+            if (activity == null) {
+              linkFeedback = "No se pudo abrir el selector de Google."
+              return@Button
+            }
+            isLinking = true
+            linkFeedback = null
+            scope.launch {
+              val res = AccountAuthCoordinator.linkGoogleToCurrentUser(activity, credentialManager)
+              isLinking = false
+              res.fold(
+                onSuccess = { msg ->
+                  linkFeedback = msg
+                  summary = AccountAuthCoordinator.summarizeLinkedProviders(context)
+                },
+                onFailure = { err ->
+                  linkFeedback = err.localizedMessage ?: "No se pudo vincular Google."
+                }
+              )
+            }
+          }
+        },
+        enabled = !isLinking,
+        shape = RoundedCornerShape(14.dp),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = eqColors.surfaceVariant,
+          contentColor = eqColors.textPrimary
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .testTag("btn_link_google_account")
+      ) {
+        Text(
+          text = if (isLinking) "Vinculando..." else "Vincular acceso con Google",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+        )
+      }
+    }
+
+    if (!summary.hasPassword && summary.email.isNotBlank()) {
+      if (!showPasswordForm) {
+        Button(
+          onClick = { showPasswordForm = true },
+          enabled = !isLinking,
+          shape = RoundedCornerShape(14.dp),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.surfaceVariant,
+            contentColor = eqColors.textPrimary
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .testTag("btn_open_link_password")
+        ) {
+          Text(
+            text = "Añadir contraseña para entrar con correo",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+          )
+        }
+      } else {
+        TextField(
+          value = newPassword,
+          onValueChange = { newPassword = it },
+          placeholder = { Text("Nueva contraseña (mínimo 6 caracteres)") },
+          singleLine = true,
+          visualTransformation = PasswordVisualTransformation(),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+          shape = RoundedCornerShape(12.dp),
+          colors = TextFieldDefaults.colors(
+            focusedContainerColor = eqColors.surfaceVariant,
+            unfocusedContainerColor = eqColors.surfaceVariant,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedTextColor = eqColors.textPrimary,
+            unfocusedTextColor = eqColors.textPrimary,
+            cursorColor = eqColors.accentPrimary
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("input_link_password")
+        )
+        Button(
+          onClick = {
+            if (!isLinking) {
+              isLinking = true
+              linkFeedback = null
+              scope.launch {
+                val res = AccountAuthCoordinator.linkPasswordToCurrentUser(context, newPassword)
+                isLinking = false
+                res.fold(
+                  onSuccess = { msg ->
+                    linkFeedback = msg
+                    newPassword = ""
+                    showPasswordForm = false
+                    summary = AccountAuthCoordinator.summarizeLinkedProviders(context)
+                  },
+                  onFailure = { err ->
+                    linkFeedback = err.localizedMessage ?: "No se pudo vincular la contraseña."
+                  }
+                )
+              }
+            }
+          },
+          enabled = !isLinking && newPassword.length >= 6,
+          shape = RoundedCornerShape(14.dp),
+          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = eqColors.accentPrimary,
+            contentColor = eqColors.onAccentPrimary
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .testTag("btn_link_password_account")
+        ) {
+          Text(
+            text = if (isLinking) "Vinculando..." else "Vincular contraseña al mismo correo",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+          )
+        }
+      }
+    }
+
+    if (linkFeedback != null) {
+      Text(
+        text = linkFeedback.orEmpty(),
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+        color = eqColors.accentText
+      )
+    }
+  }
+}
+
 // ==========================================
 // 5. PERFIL Y META MENSUAL
 // ==========================================
@@ -1418,11 +1661,17 @@ private fun ProfileAndGoalDetailScreen(
   userProfile: UserProfile,
   lastGoalChangeReason: String,
   onSaveIdentity: (name: String, zodiacSign: String, zodiacSymbol: String) -> Unit,
+  onUpdatePhoto: (String?) -> Unit,
   onOpenEditMonthlyGoal: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val haptic = LocalHapticFeedback.current
   var editedName by remember(userProfile.name) { mutableStateOf(userProfile.name) }
+  var currentPhoto by remember(userProfile.photoUri) { mutableStateOf(userProfile.photoUri) }
+  var photoLoadFailed by remember(currentPhoto) { mutableStateOf(false) }
+  var isSavingPhoto by remember { mutableStateOf(false) }
   var selectedZodiac by remember(userProfile.zodiacSign) {
     mutableStateOf(
       AllZodiacSigns.firstOrNull { it.name.equals(userProfile.zodiacSign, ignoreCase = true) }
@@ -1430,8 +1679,26 @@ private fun ProfileAndGoalDetailScreen(
     )
   }
 
+  val photoPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { pickedUri ->
+    if (pickedUri != null) {
+      isSavingPhoto = true
+      scope.launch {
+        val durable = withContext(Dispatchers.IO) {
+          ProfilePhotoStorage.persistPickedPhotoToInternalStorage(context, pickedUri) ?: pickedUri.toString()
+        }
+        currentPhoto = durable
+        photoLoadFailed = false
+        isSavingPhoto = false
+        onUpdatePhoto(durable)
+      }
+    }
+  }
+
   val saveIdentityInteraction = rememberBounceInteractionSource()
   val editGoalInteraction = rememberBounceInteractionSource()
+  val changePhotoInteraction = rememberBounceInteractionSource()
 
   Column(
     modifier = Modifier.fillMaxWidth(),
@@ -1448,7 +1715,99 @@ private fun ProfileAndGoalDetailScreen(
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
           color = eqColors.textPrimary
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          Surface(
+            shape = CircleShape,
+            color = eqColors.surfaceVariant,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier.size(64.dp)
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              if (!currentPhoto.isNullOrBlank() && !photoLoadFailed) {
+                AsyncImage(
+                  model = currentPhoto,
+                  contentDescription = "Foto de perfil actual",
+                  contentScale = ContentScale.Crop,
+                  onError = { photoLoadFailed = true },
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                )
+              } else {
+                Text(
+                  text = editedName.trim().firstOrNull()?.uppercase() ?: "E",
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.textPrimary
+                )
+              }
+            }
+          }
+
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            Button(
+              onClick = {
+                if (!isSavingPhoto) {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  runCatching {
+                    photoPickerLauncher.launch(
+                      PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                  }
+                }
+              },
+              enabled = !isSavingPhoto,
+              interactionSource = changePhotoInteraction,
+              shape = RoundedCornerShape(14.dp),
+              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = eqColors.surfaceVariant,
+                contentColor = eqColors.textPrimary
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .bouncyScale(changePhotoInteraction, scaleDown = 0.95f)
+                .testTag("btn_settings_change_photo")
+            ) {
+              Text(
+                text = if (isSavingPhoto) "Guardando foto..." else if (currentPhoto.isNullOrBlank()) "Elegir foto de perfil" else "Cambiar foto",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+              )
+            }
+            if (!currentPhoto.isNullOrBlank()) {
+              Surface(
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPhoto = null
+                  onUpdatePhoto(null)
+                },
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Transparent,
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("btn_settings_remove_photo")
+              ) {
+                Text(
+                  text = "Quitar foto",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                  color = eqColors.textSecondary,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         TextField(
           value = editedName,
@@ -1602,11 +1961,35 @@ private fun ProfileAndGoalDetailScreen(
 }
 
 // ==========================================
-// 6. ACERCA DE: DEDICATORIA ESPECIAL
+// 6. ACERCA DE: DEDICATORIA Y ACTUALIZACIONES
 // ==========================================
 @Composable
 private fun AboutDetailScreen() {
   val eqColors = MaterialTheme.equilibrioColors
+  val context = LocalContext.current
+  val haptic = LocalHapticFeedback.current
+  val scope = rememberCoroutineScope()
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val updateState by AppUpdateManager.updateState.collectAsStateWithLifecycle()
+
+  val unknownSourcesLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult()
+  ) {
+    AppUpdateManager.refreshPermissionStateIfNeeded(context)
+  }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        AppUpdateManager.refreshPermissionStateIfNeeded(context)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
+  }
+
   val pulseTransition = rememberInfiniteTransition(label = "about_heart_pulse")
   val heartScale by pulseTransition.animateFloat(
     initialValue = 0.94f,
@@ -1684,11 +2067,460 @@ private fun AboutDetailScreen() {
         color = eqColors.surfaceVariant
       ) {
         Text(
-          text = "Versión 1.0 · Hecho con calma y detalle",
+          text = "Versión ${BuildConfig.VERSION_NAME} (compilación ${BuildConfig.VERSION_CODE}) · Hecho con calma y detalle",
           style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
           color = eqColors.textSecondary,
+          textAlign = TextAlign.Center,
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
+      }
+    }
+  }
+
+  Surface(
+    shape = RoundedCornerShape(26.dp),
+    color = eqColors.surfaceCard,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("card_about_updater")
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Box(
+          modifier = Modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(eqColors.surfaceVariant),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.SystemUpdate,
+            contentDescription = null,
+            tint = eqColors.accentPrimary,
+            modifier = Modifier.size(22.dp)
+          )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Actualizaciones de la app",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+          Text(
+            text = "Verifica nuevas versiones oficiales en GitHub Releases.",
+            style = MaterialTheme.typography.bodySmall,
+            color = eqColors.textSecondary
+          )
+        }
+      }
+
+      when (val current = updateState) {
+        AppUpdateState.Idle -> {
+          val checkInteraction = rememberBounceInteractionSource()
+          Button(
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              scope.launch { AppUpdateManager.checkForUpdates(context) }
+            },
+            interactionSource = checkInteraction,
+            shape = RoundedCornerShape(18.dp),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = eqColors.accentPrimary,
+              contentColor = eqColors.onAccentPrimary
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .bouncyScale(checkInteraction, scaleDown = 0.95f)
+              .testTag("btn_check_updates")
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Refresh,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Buscar actualizaciones",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            )
+          }
+        }
+
+        AppUpdateState.Checking -> {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .background(eqColors.surfaceVariant)
+              .padding(horizontal = 14.dp, vertical = 12.dp)
+              .testTag("updater_state_checking"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(18.dp),
+              strokeWidth = 2.dp,
+              color = eqColors.accentPrimary
+            )
+            Text(
+              text = "Consultando la última versión en GitHub...",
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+              color = eqColors.textPrimary
+            )
+          }
+        }
+
+        is AppUpdateState.UpToDate -> {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = eqColors.successContainer,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("updater_state_up_to_date")
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = eqColors.successText,
+                modifier = Modifier.size(20.dp)
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Estás al día",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.successStrongText
+                )
+                Text(
+                  text = "Ya tienes la versión ${current.currentVersionName} (${current.currentVersionCode}).",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = eqColors.successBodyText
+                )
+              }
+            }
+          }
+
+          val recheckInteraction = rememberBounceInteractionSource()
+          Button(
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              scope.launch { AppUpdateManager.checkForUpdates(context) }
+            },
+            interactionSource = recheckInteraction,
+            shape = RoundedCornerShape(18.dp),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = eqColors.surfaceVariant,
+              contentColor = eqColors.textPrimary
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .bouncyScale(recheckInteraction, scaleDown = 0.95f)
+              .testTag("btn_check_updates")
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Refresh,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Buscar actualizaciones",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            )
+          }
+        }
+
+        is AppUpdateState.Available -> {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = eqColors.secondaryContainer,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("updater_state_available")
+          ) {
+            Column(
+              modifier = Modifier.padding(14.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Text(
+                text = "Nueva versión disponible: v${current.release.versionName} (${current.release.versionCode})",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.onSecondaryContainer
+              )
+              if (current.release.changelog.isNotBlank()) {
+                Text(
+                  text = current.release.changelog,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = eqColors.onSecondaryContainer.copy(alpha = 0.86f)
+                )
+              }
+            }
+          }
+
+          if (current.needsUnknownSourcesPermission) {
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = eqColors.surfaceVariant,
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Security,
+                  contentDescription = null,
+                  tint = eqColors.accentPrimary,
+                  modifier = Modifier.size(20.dp)
+                )
+                Text(
+                  text = "Para actualizar automáticamente, activa «Instalar apps desconocidas» para Equilibrio.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = eqColors.textSecondary,
+                  modifier = Modifier.weight(1f)
+                )
+              }
+            }
+
+            val permInteraction = rememberBounceInteractionSource()
+            Button(
+              onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                runCatching {
+                  unknownSourcesLauncher.launch(AppUpdateManager.buildUnknownSourcesSettingsIntent(context))
+                }
+              },
+              interactionSource = permInteraction,
+              shape = RoundedCornerShape(18.dp),
+              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = eqColors.surfaceVariant,
+                contentColor = eqColors.accentText
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .bouncyScale(permInteraction, scaleDown = 0.95f)
+                .testTag("btn_enable_unknown_sources")
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Security,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = "Activar \"instalar apps desconocidas\"",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+              )
+            }
+          }
+
+          val downloadInteraction = rememberBounceInteractionSource()
+          Button(
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              scope.launch { AppUpdateManager.downloadAndInstall(context, current.release) }
+            },
+            interactionSource = downloadInteraction,
+            shape = RoundedCornerShape(18.dp),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = eqColors.accentPrimary,
+              contentColor = eqColors.onAccentPrimary
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .bouncyScale(downloadInteraction, scaleDown = 0.95f)
+              .testTag("btn_download_install_update")
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.CloudDownload,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Descargar e instalar",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            )
+          }
+        }
+
+        is AppUpdateState.Downloading -> {
+          val percent = (current.progress * 100f).toInt().coerceIn(0, 100)
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .background(eqColors.surfaceVariant)
+              .padding(14.dp)
+              .testTag("updater_state_downloading"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = if (current.verifying) {
+                  "Verificando firma SHA-256..."
+                } else {
+                  "Descargando v${current.release.versionName}..."
+                },
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.textPrimary
+              )
+              Text(
+                text = if (current.verifying) "100%" else "$percent%",
+                style = MaterialTheme.typography.labelMedium.copy(
+                  fontWeight = FontWeight.Bold,
+                  fontFeatureSettings = "tnum"
+                ),
+                color = eqColors.accentText
+              )
+            }
+            if (current.verifying || current.totalBytes <= 0L) {
+              LinearProgressIndicator(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(8.dp)
+                  .clip(RoundedCornerShape(99.dp)),
+                color = eqColors.accentPrimary,
+                trackColor = eqColors.surfaceCard,
+                strokeCap = StrokeCap.Round
+              )
+            } else {
+              LinearProgressIndicator(
+                progress = { current.progress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(8.dp)
+                  .clip(RoundedCornerShape(99.dp)),
+                color = eqColors.accentPrimary,
+                trackColor = eqColors.surfaceCard,
+                strokeCap = StrokeCap.Round
+              )
+            }
+          }
+        }
+
+        is AppUpdateState.Installing -> {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .background(eqColors.surfaceVariant)
+              .padding(14.dp)
+              .testTag("updater_state_installing"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(20.dp),
+              strokeWidth = 2.2.dp,
+              color = eqColors.accentPrimary
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Instalando v${current.release.versionName}...",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.textPrimary
+              )
+              Text(
+                text = "Acepta la confirmación del sistema si aparece; la app se reabrirá sola al terminar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = eqColors.textSecondary
+              )
+            }
+          }
+        }
+
+        is AppUpdateState.Error -> {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = eqColors.alertContainer,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("updater_state_error")
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = eqColors.alertText,
+                modifier = Modifier.size(20.dp)
+              )
+              Text(
+                text = current.message,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = eqColors.alertText,
+                modifier = Modifier.weight(1f)
+              )
+            }
+          }
+
+          val retryInteraction = rememberBounceInteractionSource()
+          Button(
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              scope.launch {
+                if (current.canRetryInstall && current.lastRelease != null) {
+                  AppUpdateManager.downloadAndInstall(context, current.lastRelease)
+                } else {
+                  AppUpdateManager.checkForUpdates(context)
+                }
+              }
+            },
+            interactionSource = retryInteraction,
+            shape = RoundedCornerShape(18.dp),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = eqColors.accentPrimary,
+              contentColor = eqColors.onAccentPrimary
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .bouncyScale(retryInteraction, scaleDown = 0.95f)
+              .testTag("btn_retry_update")
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Refresh,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Reintentar",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            )
+          }
+        }
       }
     }
   }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,19 +36,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.ProfilePhotoStorage
 import com.example.ui.components.bouncyClick
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.equilibrioColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProfilePhotoScreen(
@@ -57,26 +64,39 @@ fun ProfilePhotoScreen(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   var selectedUri by remember {
     mutableStateOf<Uri?>(currentPhotoUri?.let { raw -> runCatching { Uri.parse(raw) }.getOrNull() })
   }
   var imageLoadFailed by remember { mutableStateOf(false) }
+  var isCopyingPhoto by remember { mutableStateOf(false) }
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
   ) { uri: Uri? ->
     if (uri != null) {
-      selectedUri = uri
-      imageLoadFailed = false
-      onPhotoSelected(uri.toString())
+      isCopyingPhoto = true
+      scope.launch {
+        val durableUriString = withContext(Dispatchers.IO) {
+          ProfilePhotoStorage.persistPickedPhotoToInternalStorage(context, uri) ?: uri.toString()
+        }
+        val parsed = runCatching { Uri.parse(durableUriString) }.getOrNull() ?: uri
+        selectedUri = parsed
+        imageLoadFailed = false
+        isCopyingPhoto = false
+        onPhotoSelected(durableUriString)
+      }
     }
   }
 
   val launchPicker = {
-    runCatching {
-      photoPickerLauncher.launch(
-        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-      )
+    if (!isCopyingPhoto) {
+      runCatching {
+        photoPickerLauncher.launch(
+          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+      }
     }
   }
 

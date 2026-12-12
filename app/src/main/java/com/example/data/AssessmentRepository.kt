@@ -38,7 +38,8 @@ data class AppPreferences(
 )
 
 class AssessmentRepository(context: Context) {
-  private val prefs: SharedPreferences = context.getSharedPreferences("equilibrio_prefs", Context.MODE_PRIVATE)
+  private val appContext: Context = context.applicationContext
+  private val prefs: SharedPreferences = appContext.getSharedPreferences("equilibrio_prefs", Context.MODE_PRIVATE)
 
   private val _savedMissionIdsFlow = MutableStateFlow(
     prefs.getStringSet(KEY_SAVED_MISSION_IDS, emptySet())?.toSet() ?: emptySet()
@@ -89,6 +90,7 @@ class AssessmentRepository(context: Context) {
     private const val KEY_USER_ZODIAC = "key_user_zodiac"
     private const val KEY_USER_ZODIAC_SYMBOL = "key_user_zodiac_symbol"
     private const val KEY_USER_GOAL = "key_user_goal"
+    private const val KEY_USER_BIRTH_DATE = "key_user_birth_date"
     private const val KEY_PROFILE_COMPLETED = "key_profile_completed"
     private const val DEFAULT_GOAL = "Cuidarme con pasos pequeños y realistas"
 
@@ -168,6 +170,10 @@ class AssessmentRepository(context: Context) {
     val current = loadCurrentScores() ?: return null
     val previous = loadPreviousScores()
     return LifeAnalysisEngine.generateReport(current, previous)
+  }
+
+  fun readAssessmentLastUpdatedMillis(): Long {
+    return prefs.getLong(KEY_LAST_UPDATED, 0L).coerceAtLeast(0L)
   }
 
   fun resetAssessment() {
@@ -301,12 +307,14 @@ class AssessmentRepository(context: Context) {
 
   fun saveProfile(profile: UserProfile) {
     val cleanFocus = profile.chosenFocusDimensions.filter { it in 0..5 }.toSet()
+    val durablePhoto = ProfilePhotoStorage.ensureDurablePhotoUri(appContext, profile.photoUri)
     prefs.edit()
       .putString(KEY_USER_NAME, profile.name)
-      .putString(KEY_USER_PHOTO, profile.photoUri)
+      .putString(KEY_USER_PHOTO, durablePhoto)
       .putString(KEY_USER_ZODIAC, profile.zodiacSign.ifBlank { "Aries" })
       .putString(KEY_USER_ZODIAC_SYMBOL, profile.zodiacSymbol.ifBlank { "♈" })
       .putString(KEY_USER_GOAL, profile.monthlyGoal.ifBlank { DEFAULT_GOAL })
+      .putString(KEY_USER_BIRTH_DATE, profile.birthDate.trim().take(20))
       .putString(KEY_FOCUS_DIMENSIONS, cleanFocus.sorted().joinToString(","))
       .putBoolean(KEY_PROFILE_COMPLETED, true)
       .apply()
@@ -342,6 +350,46 @@ class AssessmentRepository(context: Context) {
       zodiacSign = cleanZodiac,
       zodiacSymbol = cleanSymbol
     )
+  }
+
+  fun updateProfilePhoto(photoUri: String?): String? {
+    val durablePhoto = if (photoUri.isNullOrBlank()) {
+      ProfilePhotoStorage.clearLocalProfilePhotos(appContext)
+      null
+    } else {
+      ProfilePhotoStorage.ensureDurablePhotoUri(appContext, photoUri)
+    }
+    val editor = prefs.edit()
+    if (durablePhoto == null) {
+      editor.remove(KEY_USER_PHOTO)
+    } else {
+      editor.putString(KEY_USER_PHOTO, durablePhoto)
+    }
+    editor.apply()
+    _baseProfileFlow.value = _baseProfileFlow.value.copy(photoUri = durablePhoto)
+    return durablePhoto
+  }
+
+  fun updateBirthDate(birthDate: String) {
+    val cleanBirthDate = birthDate.trim().take(20)
+    prefs.edit().putString(KEY_USER_BIRTH_DATE, cleanBirthDate).apply()
+    _baseProfileFlow.value = _baseProfileFlow.value.copy(birthDate = cleanBirthDate)
+  }
+
+  fun ensureStoredProfilePhotoDurable(): String? {
+    val rawPhoto = prefs.getString(KEY_USER_PHOTO, null) ?: return null
+    val durable = ProfilePhotoStorage.ensureDurablePhotoUri(appContext, rawPhoto)
+    if (durable != rawPhoto) {
+      val editor = prefs.edit()
+      if (durable == null) {
+        editor.remove(KEY_USER_PHOTO)
+      } else {
+        editor.putString(KEY_USER_PHOTO, durable)
+      }
+      editor.apply()
+      _baseProfileFlow.value = _baseProfileFlow.value.copy(photoUri = durable)
+    }
+    return durable
   }
 
   fun readAppPreferences(): AppPreferences {
@@ -404,10 +452,21 @@ class AssessmentRepository(context: Context) {
 
   private fun readBaseProfile(): UserProfile {
     val name = prefs.getString(KEY_USER_NAME, "") ?: ""
-    val photo = prefs.getString(KEY_USER_PHOTO, null)
+    val rawPhoto = prefs.getString(KEY_USER_PHOTO, null)
+    val photo = when {
+      rawPhoto.isNullOrBlank() -> null
+      rawPhoto.startsWith("file://", ignoreCase = true) -> {
+        val path = runCatching { android.net.Uri.parse(rawPhoto).path }.getOrNull()
+        val f = path?.let { java.io.File(it) }
+        if (f != null && f.exists() && f.length() > 0L) rawPhoto else null
+      }
+      rawPhoto.startsWith("http://", ignoreCase = true) || rawPhoto.startsWith("https://", ignoreCase = true) -> rawPhoto
+      else -> rawPhoto
+    }
     val zodiac = prefs.getString(KEY_USER_ZODIAC, "Aries") ?: "Aries"
     val zodiacSymbol = prefs.getString(KEY_USER_ZODIAC_SYMBOL, "♈") ?: "♈"
     val goal = prefs.getString(KEY_USER_GOAL, DEFAULT_GOAL) ?: DEFAULT_GOAL
+    val birthDate = prefs.getString(KEY_USER_BIRTH_DATE, "") ?: ""
     val focus = readFocusDimensions()
     return UserProfile(
       name = name,
@@ -415,7 +474,8 @@ class AssessmentRepository(context: Context) {
       zodiacSign = zodiac,
       zodiacSymbol = zodiacSymbol,
       monthlyGoal = goal,
-      chosenFocusDimensions = focus
+      chosenFocusDimensions = focus,
+      birthDate = birthDate
     )
   }
 
@@ -428,10 +488,17 @@ class AssessmentRepository(context: Context) {
 
   fun restoreUserDataFromCloud(cloudData: Map<String, Any>) {
     val name = (cloudData["name"] as? String).orEmpty()
-    val photoUri = cloudData["photoUri"] as? String
+    val cloudPhotoUri = cloudData["photoUri"] as? String
+    val cloudPhotoBase64 = cloudData["photoBase64"] as? String
+    val restoredPhotoUri = ProfilePhotoStorage.restorePhotoFromCloudBackup(
+      context = appContext,
+      cloudPhotoUri = cloudPhotoUri,
+      photoBase64 = cloudPhotoBase64
+    )
     val zodiacSign = (cloudData["zodiacSign"] as? String)?.ifBlank { "Aries" } ?: "Aries"
     val zodiacSymbol = (cloudData["zodiacSymbol"] as? String)?.ifBlank { "♈" } ?: "♈"
     val monthlyGoal = (cloudData["monthlyGoal"] as? String)?.ifBlank { DEFAULT_GOAL } ?: DEFAULT_GOAL
+    val birthDate = (cloudData["birthDate"] as? String).orEmpty().take(20)
     val email = (cloudData["email"] as? String).orEmpty()
     val profileCompleted = (cloudData["profileCompleted"] as? Boolean)
       ?: (cloudData["isProfileCompleted"] as? Boolean)
@@ -458,13 +525,16 @@ class AssessmentRepository(context: Context) {
     val dailyReminderHour = (cloudData["dailyReminderHour"] as? Number)?.toInt()?.coerceIn(0, 23) ?: 20
     val dailyReminderMinute = (cloudData["dailyReminderMinute"] as? Number)?.toInt()?.coerceIn(0, 59) ?: 0
     val streakGuardianEnabled = cloudData["streakGuardianEnabled"] as? Boolean ?: false
+    val restoredLastUpdated = (cloudData["assessmentLastUpdatedMillis"] as? Number)?.toLong()?.coerceAtLeast(0L)
+      ?: System.currentTimeMillis()
 
     val editor = prefs.edit()
       .putString(KEY_USER_NAME, name)
-      .putString(KEY_USER_PHOTO, photoUri)
+      .putString(KEY_USER_PHOTO, restoredPhotoUri)
       .putString(KEY_USER_ZODIAC, zodiacSign)
       .putString(KEY_USER_ZODIAC_SYMBOL, zodiacSymbol)
       .putString(KEY_USER_GOAL, monthlyGoal)
+      .putString(KEY_USER_BIRTH_DATE, birthDate)
       .putString(KEY_FOCUS_DIMENSIONS, focusList.sorted().joinToString(","))
       .putBoolean(KEY_PROFILE_COMPLETED, profileCompleted)
       .putBoolean(KEY_HAS_SIGNED_IN, true)
@@ -504,7 +574,7 @@ class AssessmentRepository(context: Context) {
           editor.putInt("$KEY_CURRENT_PREFIX$idx", score)
         }
         editor.putBoolean(KEY_IS_COMPLETED, true)
-        editor.putLong(KEY_LAST_UPDATED, System.currentTimeMillis())
+        editor.putLong(KEY_LAST_UPDATED, restoredLastUpdated)
       }
     }
 

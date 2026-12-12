@@ -297,10 +297,13 @@ class BalanceRepository(
         )
       }
       val entities = merged.take(targetCount)
+      val obsoleteSlots = existing.map { it.slotIndex }.toSet() - entities.map { it.slotIndex }.toSet()
       dailyPlanDao.deletePlanForDate(today)
       if (entities.isNotEmpty()) {
         dailyPlanDao.insertPlanEntries(entities)
-        CloudSyncHelper.syncDailyPlanInBackground(appContext, entities)
+      }
+      if (entities.isNotEmpty() || obsoleteSlots.isNotEmpty()) {
+        CloudSyncHelper.syncDailyPlanInBackground(appContext, entities, date = today, obsoleteSlots = obsoleteSlots)
       }
       safeRequestWidgetUpdate()
       entities
@@ -358,10 +361,13 @@ class BalanceRepository(
         )
       }
       val merged = (keptTrimmed + filled).sortedBy { it.slotIndex }
+      val obsoleteSlots = existing.map { it.slotIndex }.toSet() - merged.map { it.slotIndex }.toSet()
       dailyPlanDao.deletePlanForDate(today)
       if (merged.isNotEmpty()) {
         dailyPlanDao.insertPlanEntries(merged)
-        CloudSyncHelper.syncDailyPlanInBackground(appContext, merged)
+      }
+      if (merged.isNotEmpty() || obsoleteSlots.isNotEmpty()) {
+        CloudSyncHelper.syncDailyPlanInBackground(appContext, merged, date = today, obsoleteSlots = obsoleteSlots)
       }
       safeRequestWidgetUpdate()
       merged
@@ -740,6 +746,12 @@ class BalanceRepository(
   fun updateProfileIdentity(name: String, zodiacSign: String, zodiacSymbol: String) {
     assessmentRepository.updateProfileIdentity(name, zodiacSign, zodiacSymbol)
     CloudSyncHelper.syncUserAccountInBackground(appContext)
+  }
+
+  fun updateProfilePhoto(photoUri: String?): String? {
+    return assessmentRepository.updateProfilePhoto(photoUri).also {
+      CloudSyncHelper.syncUserAccountInBackground(appContext)
+    }
   }
 
   fun updateMonthlyGoal(goal: String, reason: String = "") {

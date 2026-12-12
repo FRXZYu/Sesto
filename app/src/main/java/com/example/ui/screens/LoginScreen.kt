@@ -89,12 +89,9 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.compose.ui.platform.LocalContext
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.auth.GoogleAuthProvider
-import com.example.R
-import kotlinx.coroutines.tasks.await
+import com.example.data.AccountAuthCoordinator
+import com.example.data.GoogleSignInOutcome
+import com.google.firebase.auth.AuthCredential
 import kotlinx.coroutines.launch
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -107,6 +104,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun LoginScreen(
   onContinueWithGoogle: () -> Unit,
   onOpenEmailSignIn: () -> Unit = {},
+  onRequiresPasswordLink: (email: String, credential: AuthCredential) -> Unit = { _, _ -> },
   isExternalLoading: Boolean = false,
   externalError: String? = null,
   modifier: Modifier = Modifier
@@ -127,35 +125,28 @@ fun LoginScreen(
     isLoading = true
     errorMessage = null
     scope.launch {
-      try {
-        val activity = context.findActivity()
-        if (activity == null) {
-          isLoading = false
-          errorMessage = "No se pudo obtener la ventana de la aplicación"
-          return@launch
-        }
-        val clientId = context.getString(R.string.default_web_client_id)
-        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-        val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
-        val result = credentialManager.getCredential(activity, request)
-        val credential = result.credential
-        if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-          val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-          val googleCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
-          com.google.firebase.auth.FirebaseAuth.getInstance().signInWithCredential(googleCredential).await()
+      val activity = context.findActivity()
+      if (activity == null) {
+        isLoading = false
+        errorMessage = "No se pudo obtener la ventana de la aplicación"
+        return@launch
+      }
+      when (val outcome = AccountAuthCoordinator.signInWithGoogle(activity, credentialManager)) {
+        is GoogleSignInOutcome.Authenticated -> {
           isLoading = false
           onContinueWithGoogle()
-        } else {
-          isLoading = false
-          errorMessage = "Tipo de credencial inesperado"
         }
-      } catch (e: GetCredentialCancellationException) {
-        isLoading = false
-        Log.w("Login", "Google Sign-In cancelled", e)
-      } catch (e: Exception) {
-        isLoading = false
-        errorMessage = e.localizedMessage ?: "Error al iniciar sesión con Google"
-        Log.e("Login", "Google Sign-In failed", e)
+        is GoogleSignInOutcome.NeedsPasswordToLinkGoogle -> {
+          isLoading = false
+          onRequiresPasswordLink(outcome.email, outcome.credential)
+        }
+        is GoogleSignInOutcome.Cancelled -> {
+          isLoading = false
+        }
+        is GoogleSignInOutcome.Error -> {
+          isLoading = false
+          errorMessage = outcome.message
+        }
       }
     }
   }

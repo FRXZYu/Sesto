@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -143,6 +144,7 @@ fun MainHomeScreen(
   onSelectTab: ((Int) -> Unit)? = null,
   onUpdateGoalWithReason: (String, String) -> Unit = { goal, _ -> onUpdateGoal(goal) },
   onUpdateProfileIdentity: (String, String, String) -> Unit = { _, _, _ -> },
+  onUpdateProfilePhoto: (String?) -> Unit = {},
   onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
   onSignOut: (() -> Unit)? = null,
   modifier: Modifier = Modifier
@@ -175,11 +177,11 @@ fun MainHomeScreen(
   val liveProfile by balanceRepository.userProfileFlow.collectAsStateWithLifecycle(initialValue = userProfile)
   val syncedProfile = remember(liveProfile, userProfile) {
     liveProfile.copy(
-      name = userProfile.name,
-      photoUri = userProfile.photoUri,
-      zodiacSign = userProfile.zodiacSign,
-      zodiacSymbol = userProfile.zodiacSymbol,
-      monthlyGoal = userProfile.monthlyGoal
+      name = userProfile.name.ifBlank { liveProfile.name },
+      photoUri = if (liveProfile.name.isNotBlank()) liveProfile.photoUri else userProfile.photoUri,
+      zodiacSign = userProfile.zodiacSign.ifBlank { liveProfile.zodiacSign },
+      zodiacSymbol = userProfile.zodiacSymbol.ifBlank { liveProfile.zodiacSymbol },
+      monthlyGoal = userProfile.monthlyGoal.ifBlank { liveProfile.monthlyGoal }
     )
   }
 
@@ -346,6 +348,7 @@ fun MainHomeScreen(
         frequency = entity.frequency,
         isHabit = entity.isHabit,
         habitDays = HabitScheduleEvaluator.parseHabitDays(entity.habitDays),
+        habitRepeatWeeks = entity.habitRepeatWeeks.coerceIn(1, 8),
         habitEndRule = entity.habitEndRule,
         createdAtMillis = entity.createdAtMillis
       ).withHabitSchedule(balanceRepository.dayKey)
@@ -906,6 +909,9 @@ fun MainHomeScreen(
         onUpdateProfileIdentity = { name, zodiacSign, zodiacSymbol ->
           onUpdateProfileIdentity(name, zodiacSign, zodiacSymbol)
         },
+        onUpdateProfilePhoto = { newPhotoUri ->
+          onUpdateProfilePhoto(newPhotoUri)
+        },
         onOpenEditMonthlyGoal = {
           editedGoal = syncedProfile.monthlyGoal
           goalChangeReason = ""
@@ -974,7 +980,8 @@ fun MainHomeScreen(
                   difficulty = newMission.difficulty,
                   habitDays = HabitScheduleEvaluator.serializeHabitDays(newMission.habitDays),
                   habitEndRule = newMission.habitEndRule,
-                  createdAtMillis = newMission.createdAtMillis
+                  createdAtMillis = newMission.createdAtMillis,
+                  habitRepeatWeeks = newMission.habitRepeatWeeks.coerceIn(1, 8)
                 )
               )
               balanceRepository.ensureDailyPlanForToday(report.scores)
@@ -1391,6 +1398,7 @@ internal fun UserAvatarButton(
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
   val initial = name.trim().firstOrNull()?.uppercase() ?: "E"
+  var imageLoadFailed by remember(photoUri) { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
@@ -1404,10 +1412,12 @@ internal fun UserAvatarButton(
       .testTag(testTag)
   ) {
     Box(contentAlignment = Alignment.Center) {
-      if (!photoUri.isNullOrBlank()) {
+      if (!photoUri.isNullOrBlank() && !imageLoadFailed) {
         AsyncImage(
           model = photoUri,
           contentDescription = "Ajustes y perfil",
+          contentScale = ContentScale.Crop,
+          onError = { imageLoadFailed = true },
           modifier = Modifier
             .fillMaxSize()
             .clip(CircleShape)

@@ -22,7 +22,8 @@ data class MissionEntity(
   val difficulty: String = "Media",
   val habitDays: String = "",
   val habitEndRule: String = "Nunca",
-  val createdAtMillis: Long = 0L
+  val createdAtMillis: Long = 0L,
+  val habitRepeatWeeks: Int = 1
 ) {
   fun toBalanceMission(): BalanceMission {
     val dim = DimensionsProvider.dimensions.getOrNull(dimensionIndex) ?: DimensionsProvider.dimensions[0]
@@ -45,6 +46,7 @@ data class MissionEntity(
       frequency = frequency,
       isHabit = isHabit,
       habitDays = parsedDays,
+      habitRepeatWeeks = habitRepeatWeeks.coerceIn(1, 8),
       habitEndRule = habitEndRule,
       baseExpReward = expReward,
       expReward = expReward,

@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -41,6 +42,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/equilibrio_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".updater.UpdateInstallStatusReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".updater.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
     </application>
 

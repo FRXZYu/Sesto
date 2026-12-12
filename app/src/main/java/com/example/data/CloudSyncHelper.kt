@@ -22,8 +22,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,6 +71,7 @@ interface CloudSyncGateway {
 
 object CloudSyncHelper : CloudSyncGateway {
   private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val accountSyncMutex = Mutex()
 
   private fun isFirebaseReady(context: Context): Boolean {
     return runCatching { FirebaseApp.getApps(context.applicationContext).isNotEmpty() }
@@ -89,6 +93,12 @@ object CloudSyncHelper : CloudSyncGateway {
 
   fun safeDocId(raw: String): String {
     return raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120).ifEmpty { "doc" }
+  }
+
+  fun safeCompletionDocId(missionId: String, date: String): String {
+    val cleanId = missionId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").ifEmpty { "m" }.take(108)
+    val cleanDate = date.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(10)
+    return "${cleanId}_$cleanDate".take(120)
   }
 
   fun handleFirestoreError(
@@ -172,7 +182,8 @@ object CloudSyncHelper : CloudSyncGateway {
                 difficulty = (d["difficulty"] as? String).orEmpty().ifBlank { "Media" },
                 habitDays = (d["habitDays"] as? String).orEmpty(),
                 habitEndRule = (d["habitEndRule"] as? String).orEmpty().ifBlank { "Nunca" },
-                createdAtMillis = (d["createdAtMillis"] as? Number)?.toLong() ?: 0L
+                createdAtMillis = (d["createdAtMillis"] as? Number)?.toLong() ?: 0L,
+                habitRepeatWeeks = ((d["habitRepeatWeeks"] as? Number)?.toInt() ?: 1).coerceIn(1, 8)
               )
             }
           }.onFailure { err ->
@@ -303,6 +314,7 @@ object CloudSyncHelper : CloudSyncGateway {
   suspend fun clearLocalUserData(context: Context) {
     val appContext = context.applicationContext
     AssessmentRepository(appContext).resetAssessment()
+    ProfilePhotoStorage.clearLocalProfilePhotos(appContext)
     val db = AppDatabase.getInstance(appContext)
     db.withTransaction {
       db.missionDao().deleteAllCustomMissions()
@@ -334,16 +346,32 @@ object CloudSyncHelper : CloudSyncGateway {
     val roomDb = AppDatabase.getInstance(appContext)
     return try {
       val missions = roomDb.missionDao().getAllCustomMissionsOnce()
-      missions.forEach { upsertCustomMission(appContext, uid, db, it) }
-
       val completions = roomDb.completionDao().getAllCompletionsOnce()
-      completions.forEach { upsertCompletion(appContext, uid, db, it) }
-
       val freezes = roomDb.streakFreezeDao().getAllFreezesOnce()
-      freezes.forEach { upsertStreakFreeze(appContext, uid, db, it) }
-
       val plans = roomDb.dailyPlanDao().getAllPlansOnce()
-      plans.forEach { upsertDailyPlanEntry(appContext, uid, db, it) }
+
+      coroutineScope {
+        missions.chunked(20).forEach { chunk ->
+          chunk.map { mission ->
+            async { upsertCustomMission(appContext, uid, db, mission) }
+          }.awaitAll()
+        }
+        completions.chunked(20).forEach { chunk ->
+          chunk.map { completion ->
+            async { upsertCompletion(appContext, uid, db, completion) }
+          }.awaitAll()
+        }
+        freezes.chunked(20).forEach { chunk ->
+          chunk.map { freeze ->
+            async { upsertStreakFreeze(appContext, uid, db, freeze) }
+          }.awaitAll()
+        }
+        plans.chunked(20).forEach { chunk ->
+          chunk.map { plan ->
+            async { upsertDailyPlanEntry(appContext, uid, db, plan) }
+          }.awaitAll()
+        }
+      }
 
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -364,70 +392,81 @@ object CloudSyncHelper : CloudSyncGateway {
 
     val uid = user.uid
     val docPath = "users/$uid"
-    return try {
-      val repo = AssessmentRepository(appContext)
-      val profile = repo.loadProfile()
-      val appPrefs = repo.readAppPreferences()
-      val notifPrefs = repo.readNotificationPreferences()
-      val currentScores = repo.loadCurrentScores()
-      val previousScores = repo.loadPreviousScores()
-      val savedIds = repo.savedMissionIdsFlow.value.toList().take(200)
-      val weeklyId = repo.getAcceptedWeeklyChallengeId()?.takeIf { it.isNotBlank() }?.take(128)
-      val email = appPrefs.accountEmail.ifBlank { user.email.orEmpty() }.take(200)
-      val safeName = profile.name.trim().ifBlank { user.displayName?.trim() ?: "Equilibrio" }.take(100)
-      val safePhoto = profile.photoUri?.takeIf { it.isNotBlank() }?.take(1000)
+    return accountSyncMutex.withLock {
+      try {
+        val repo = AssessmentRepository(appContext)
+        val durablePhoto = repo.ensureStoredProfilePhotoDurable()
+        val profile = repo.loadProfile()
+        val appPrefs = repo.readAppPreferences()
+        val notifPrefs = repo.readNotificationPreferences()
+        val currentScores = repo.loadCurrentScores()
+        val previousScores = repo.loadPreviousScores()
+        val savedIds = repo.savedMissionIdsFlow.value.toList().take(200)
+        val weeklyId = repo.getAcceptedWeeklyChallengeId()?.takeIf { it.isNotBlank() }?.take(128)
+        val email = appPrefs.accountEmail.ifBlank { user.email.orEmpty() }.take(200)
+        val safeName = profile.name.trim().ifBlank { user.displayName?.trim() ?: "Equilibrio" }.take(100)
+        val safePhoto = (durablePhoto ?: profile.photoUri)?.takeIf { it.isNotBlank() }?.take(1000)
+        val photoBase64 = ProfilePhotoStorage.encodePhotoThumbnailBase64(appContext, safePhoto)
+          ?.takeIf { it.length <= ProfilePhotoStorage.MAX_CLOUD_BASE64_CHARS }
+        val assessmentLastUpdated = repo.readAssessmentLastUpdatedMillis().coerceAtLeast(0L)
 
-      val mutableFields = mutableMapOf<String, Any?>(
-        "email" to email,
-        "name" to safeName,
-        "photoUri" to safePhoto,
-        "zodiacSign" to profile.zodiacSign.ifBlank { "Aries" }.take(40),
-        "zodiacSymbol" to profile.zodiacSymbol.ifBlank { "♈" }.take(10),
-        "monthlyGoal" to profile.monthlyGoal.ifBlank { "Cuidarme con pasos pequeños y realistas" }.take(400),
-        "chosenFocusDimensions" to profile.chosenFocusDimensions.filter { it in 0..5 }.sorted().take(6),
-        "currentScores" to currentScores?.mapKeys { it.key.toString() },
-        "previousScores" to previousScores?.mapKeys { it.key.toString() },
-        "profileCompleted" to repo.isProfileCompleted(),
-        "assessmentCompleted" to repo.hasCompletedAssessment(),
-        "savedMissionIds" to savedIds,
-        "acceptedWeeklyChallengeId" to weeklyId,
-        "themeMode" to appPrefs.themeMode.name,
-        "firstDayOfWeek" to appPrefs.firstDayOfWeek.name,
-        "dailyGoalCount" to appPrefs.dailyGoalCount.coerceIn(1, 6),
-        "confirmHabitCompletion" to appPrefs.confirmHabitCompletion,
-        "lastGoalChangeReason" to appPrefs.lastGoalChangeReason.take(400),
-        "dailyReminderEnabled" to notifPrefs.dailyReminderEnabled,
-        "dailyReminderHour" to notifPrefs.dailyReminderHour.coerceIn(0, 23),
-        "dailyReminderMinute" to notifPrefs.dailyReminderMinute.coerceIn(0, 59),
-        "streakGuardianEnabled" to notifPrefs.streakGuardianEnabled,
-        "updatedAt" to FieldValue.serverTimestamp()
-      ).mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+        val baseFields = mutableMapOf<String, Any?>(
+          "email" to email,
+          "name" to safeName,
+          "photoUri" to safePhoto,
+          "photoBase64" to photoBase64,
+          "birthDate" to profile.birthDate.trim().take(20),
+          "zodiacSign" to profile.zodiacSign.ifBlank { "Aries" }.take(40),
+          "zodiacSymbol" to profile.zodiacSymbol.ifBlank { "♈" }.take(10),
+          "monthlyGoal" to profile.monthlyGoal.ifBlank { "Cuidarme con pasos pequeños y realistas" }.take(400),
+          "chosenFocusDimensions" to profile.chosenFocusDimensions.filter { it in 0..5 }.sorted().take(6),
+          "currentScores" to currentScores?.mapKeys { it.key.toString() },
+          "previousScores" to previousScores?.mapKeys { it.key.toString() },
+          "profileCompleted" to repo.isProfileCompleted(),
+          "assessmentCompleted" to repo.hasCompletedAssessment(),
+          "assessmentLastUpdatedMillis" to assessmentLastUpdated,
+          "savedMissionIds" to savedIds,
+          "acceptedWeeklyChallengeId" to weeklyId,
+          "themeMode" to appPrefs.themeMode.name,
+          "firstDayOfWeek" to appPrefs.firstDayOfWeek.name,
+          "dailyGoalCount" to appPrefs.dailyGoalCount.coerceIn(1, 6),
+          "confirmHabitCompletion" to appPrefs.confirmHabitCompletion,
+          "lastGoalChangeReason" to appPrefs.lastGoalChangeReason.take(400),
+          "dailyReminderEnabled" to notifPrefs.dailyReminderEnabled,
+          "dailyReminderHour" to notifPrefs.dailyReminderHour.coerceIn(0, 23),
+          "dailyReminderMinute" to notifPrefs.dailyReminderMinute.coerceIn(0, 59),
+          "streakGuardianEnabled" to notifPrefs.streakGuardianEnabled,
+          "updatedAt" to FieldValue.serverTimestamp()
+        )
+        val createCleanFields = baseFields.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
 
-      val docRef = db.collection("users").document(uid)
-      val existingSnapshot = docRef.get().await()
-      if (!existingSnapshot.exists()) {
-        val createPayload = mutableFields.toMutableMap()
-        createPayload["uid"] = uid
-        createPayload["createdAt"] = FieldValue.serverTimestamp()
-        docRef.set(createPayload).await()
-      } else {
-        // Preserve createdAt & uid; ensure full schema if upgrading from legacy partial doc
-        val existingCreatedAt = existingSnapshot.getTimestamp("createdAt")
-        if (existingCreatedAt == null) {
-          val createOrReplace = mutableFields.toMutableMap()
-          createOrReplace["uid"] = uid
-          createOrReplace["createdAt"] = FieldValue.serverTimestamp()
-          docRef.set(createOrReplace).await()
+        val docRef = db.collection("users").document(uid)
+        val existingSnapshot = docRef.get().await()
+        if (!existingSnapshot.exists() || existingSnapshot.getTimestamp("createdAt") == null) {
+          val createPayload = createCleanFields.toMutableMap()
+          createPayload["uid"] = uid
+          createPayload["createdAt"] = FieldValue.serverTimestamp()
+          docRef.set(createPayload).await()
         } else {
-          docRef.update(mutableFields).await()
+          val updatePayload = createCleanFields.toMutableMap()
+          if (safePhoto == null) {
+            updatePayload["photoUri"] = FieldValue.delete()
+            updatePayload["photoBase64"] = FieldValue.delete()
+          } else if (photoBase64 == null) {
+            updatePayload["photoBase64"] = FieldValue.delete()
+          }
+          if (weeklyId == null) {
+            updatePayload["acceptedWeeklyChallengeId"] = FieldValue.delete()
+          }
+          docRef.update(updatePayload).await()
         }
+        Result.success(Unit)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        handleFirestoreError(appContext, e, OperationType.WRITE, docPath)
+        Result.failure(e)
       }
-      Result.success(Unit)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      handleFirestoreError(appContext, e, OperationType.WRITE, docPath)
-      Result.failure(e)
     }
   }
 
@@ -471,14 +510,19 @@ object CloudSyncHelper : CloudSyncGateway {
     val uid = currentUserUid(appContext) ?: return
     val db = getDbOrNull(appContext) ?: return
     backgroundScope.launch {
-      val docId = safeDocId("${missionId}_$date")
-      val path = "users/$uid/completions/$docId"
-      try {
-        db.collection("users").document(uid).collection("completions").document(docId).delete().await()
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        handleFirestoreError(appContext, e, OperationType.DELETE, path)
+      val docIds = setOf(
+        safeCompletionDocId(missionId, date),
+        safeDocId("${missionId}_$date")
+      )
+      docIds.forEach { docId ->
+        val path = "users/$uid/completions/$docId"
+        try {
+          db.collection("users").document(uid).collection("completions").document(docId).delete().await()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          handleFirestoreError(appContext, e, OperationType.DELETE, path)
+        }
       }
     }
   }
@@ -492,12 +536,31 @@ object CloudSyncHelper : CloudSyncGateway {
     }
   }
 
-  fun syncDailyPlanInBackground(context: Context, entries: List<DailyPlanEntity>) {
+  fun syncDailyPlanInBackground(
+    context: Context,
+    entries: List<DailyPlanEntity>,
+    date: String? = null,
+    obsoleteSlots: Set<Int> = emptySet()
+  ) {
     val appContext = context.applicationContext
     val uid = currentUserUid(appContext) ?: return
     val db = getDbOrNull(appContext) ?: return
     backgroundScope.launch {
       entries.forEach { upsertDailyPlanEntry(appContext, uid, db, it) }
+      val targetDate = date ?: entries.firstOrNull()?.date
+      if (targetDate != null && obsoleteSlots.isNotEmpty()) {
+        obsoleteSlots.forEach { slot ->
+          val docId = safeDocId("${targetDate}_$slot")
+          val path = "users/$uid/dailyPlans/$docId"
+          try {
+            db.collection("users").document(uid).collection("dailyPlans").document(docId).delete().await()
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            handleFirestoreError(appContext, e, OperationType.DELETE, path)
+          }
+        }
+      }
     }
   }
 
@@ -525,6 +588,7 @@ object CloudSyncHelper : CloudSyncGateway {
         "difficulty" to mission.difficulty.ifBlank { "Media" }.take(40),
         "habitDays" to mission.habitDays.take(100),
         "habitEndRule" to mission.habitEndRule.take(80),
+        "habitRepeatWeeks" to mission.habitRepeatWeeks.coerceIn(1, 8),
         "createdAtMillis" to mission.createdAtMillis.coerceAtLeast(0L),
         "updatedAt" to FieldValue.serverTimestamp()
       )
@@ -542,7 +606,7 @@ object CloudSyncHelper : CloudSyncGateway {
     db: FirebaseFirestore,
     completion: CompletionEntity
   ) {
-    val docId = safeDocId("${completion.missionId}_${completion.date}")
+    val docId = safeCompletionDocId(completion.missionId, completion.date)
     val path = "users/$uid/completions/$docId"
     try {
       val payload = mutableMapOf<String, Any?>(

@@ -10,12 +10,16 @@ import com.example.data.AppPreferences
 import com.example.data.AssessmentRepository
 import com.example.data.CloudSyncGateway
 import com.example.data.CloudSyncHelper
+import com.example.data.PendingGoogleLink
 import com.example.model.AssessmentReport
 import com.example.model.DimensionsProvider
 import com.example.model.ReportFilter
 import com.example.model.UserProfile
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +76,10 @@ sealed interface AppScreenState {
 
   data class EmailAuth(
     val isRestoring: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val prefilledEmail: String = "",
+    val pendingGoogleLink: PendingGoogleLink? = null,
+    val infoMessage: String? = null
   ) : AppScreenState
 
   data class BirthDateSelection(
@@ -144,6 +151,7 @@ class MainViewModel @JvmOverloads constructor(
   private var pendingZodiacSign: String = "Aries"
   private var pendingZodiacSymbol: String = "♈"
   private var pendingEmail: String = ""
+  private var pendingBirthDate: String = ""
   private var isSigningOut = false
 
   init {
@@ -187,8 +195,11 @@ class MainViewModel @JvmOverloads constructor(
         return
       }
 
+      val durablePhoto = repository.ensureStoredProfilePhotoDurable()
       val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
-      val profile = repository.loadProfile()
+      val profile = repository.loadProfile().let { loaded ->
+        if (durablePhoto != loaded.photoUri) loaded.copy(photoUri = durablePhoto) else loaded
+      }
       _uiState.value = AppScreenState.Home(userProfile = profile, report = report)
 
       val app = getApplication<Application>()
@@ -202,10 +213,27 @@ class MainViewModel @JvmOverloads constructor(
     }
   }
 
-  fun openEmailAuth() {
+  @JvmOverloads
+  fun openEmailAuth(
+    prefilledEmail: String = "",
+    pendingGoogleLink: PendingGoogleLink? = null,
+    infoMessage: String? = null
+  ) {
     val current = _uiState.value
     if (current is AppScreenState.Login && current.isRestoring) return
-    _uiState.value = AppScreenState.EmailAuth()
+    _uiState.value = AppScreenState.EmailAuth(
+      prefilledEmail = prefilledEmail.trim(),
+      pendingGoogleLink = pendingGoogleLink,
+      infoMessage = infoMessage
+    )
+  }
+
+  fun onGoogleRequiresPasswordLink(email: String, credential: AuthCredential) {
+    openEmailAuth(
+      prefilledEmail = email,
+      pendingGoogleLink = PendingGoogleLink(email = email, credential = credential),
+      infoMessage = "Este correo ya tiene una cuenta con contraseña. Ingrésala una vez para vincular tu acceso con Google a la misma cuenta y datos."
+    )
   }
 
   fun backFromEmailAuth() {
@@ -286,6 +314,7 @@ class MainViewModel @JvmOverloads constructor(
             pendingPhotoUri = restoredProfile.photoUri
             pendingZodiacSign = restoredProfile.zodiacSign
             pendingZodiacSymbol = restoredProfile.zodiacSymbol
+            pendingBirthDate = restoredProfile.birthDate
             pendingEmail = repository.readAppPreferences().accountEmail.ifBlank { email }
 
             if (backup.profileCompleted && restoredScores != null && restoredScores.size == 6) {
@@ -310,6 +339,7 @@ class MainViewModel @JvmOverloads constructor(
             pendingEmail = email
             pendingName = displayName
             pendingPhotoUri = photoUrl
+            pendingBirthDate = ""
             repository.saveAccountEmail(email)
             repository.markSignedIn()
 
@@ -343,6 +373,10 @@ class MainViewModel @JvmOverloads constructor(
   }
 
   fun onBirthDateSubmitted(day: Int, month: Int, year: Int, zodiacSign: String, zodiacSymbol: String, googleName: String) {
+    val safeDay = day.coerceIn(1, 31)
+    val safeMonth = month.coerceIn(1, 12)
+    val safeYear = year.coerceIn(1900, 2100)
+    pendingBirthDate = String.format(Locale.US, "%02d/%02d/%04d", safeDay, safeMonth, safeYear)
     pendingZodiacSign = zodiacSign
     pendingZodiacSymbol = zodiacSymbol
     pendingName = googleName
@@ -387,16 +421,18 @@ class MainViewModel @JvmOverloads constructor(
       photoUri = pendingPhotoUri,
       zodiacSign = zodiacSign,
       zodiacSymbol = zodiacSymbol,
-      monthlyGoal = monthlyGoal
+      monthlyGoal = monthlyGoal,
+      birthDate = pendingBirthDate
     )
     repository.saveProfile(updatedProfile)
+    val savedProfile = repository.loadProfile()
     syncUserDataToCloud()
 
     val currentScores = repository.loadCurrentScores()
     if (currentScores != null && currentScores.size == 6) {
       val previousScores = repository.loadPreviousScores()
       val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
-      val homeScreen = AppScreenState.Home(userProfile = updatedProfile, report = report)
+      val homeScreen = AppScreenState.Home(userProfile = savedProfile, report = report)
       showLoadingTransition(
         quote = "Tus cimientos están listos. Es hora de conquistar tu mejor versión.",
         nextScreen = homeScreen
@@ -454,6 +490,7 @@ class MainViewModel @JvmOverloads constructor(
         pendingZodiacSign = "Aries"
         pendingZodiacSymbol = "♈"
         pendingEmail = ""
+        pendingBirthDate = ""
         _selectedHomeTab.value = HomeTab.DEFAULT.index
         _uiState.value = AppScreenState.Login()
       } finally {
@@ -604,6 +641,27 @@ class MainViewModel @JvmOverloads constructor(
         zodiacSymbol = zodiacSymbol.trim().ifBlank { current.userProfile.zodiacSymbol }
       )
       _uiState.value = current.copy(userProfile = updatedProfile)
+    }
+  }
+
+  fun onUpdateProfilePhoto(photoUri: String?) {
+    viewModelScope.launch {
+      val durable = withContext(Dispatchers.IO) {
+        runCatching { repository.updateProfilePhoto(photoUri) }.getOrNull()
+      }
+      pendingPhotoUri = durable
+      val current = _uiState.value
+      if (current is AppScreenState.Home) {
+        _uiState.value = current.copy(
+          userProfile = current.userProfile.copy(photoUri = durable)
+        )
+      }
+      val app = getApplication<Application>()
+      if (cloudSync.currentUserUid(app) != null) {
+        withContext(Dispatchers.IO) {
+          runCatching { cloudSync.syncFullLocalStateToCloud(app) }
+        }
+      }
     }
   }
 

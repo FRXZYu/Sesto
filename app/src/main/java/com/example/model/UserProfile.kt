@@ -14,7 +14,8 @@ data class UserProfile(
   val completedMissions: Int = 0,
   val activeStreakDays: Int = 0,
   val completedActionsTotal: Int = 0,
-  val activeDaysRecent: Int = 0
+  val activeDaysRecent: Int = 0,
+  val birthDate: String = ""
 )
 
 data class ZodiacSign(

@@ -74,6 +74,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.credentials.CredentialManager
+import com.example.data.AccountAuthCoordinator
+import com.example.data.EmailAuthOutcome
+import com.example.data.PendingGoogleLink
 import com.example.ui.components.EquilibrioRestorationSkeleton
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.rememberBounceInteractionSource
@@ -81,7 +88,6 @@ import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.equilibrioColors
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -90,28 +96,39 @@ enum class EmailAuthMode {
   SIGN_UP
 }
 
+private tailrec fun Context.findAuthActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findAuthActivity()
+  else -> null
+}
+
 @Composable
 fun EmailAuthScreen(
   onBack: () -> Unit,
   onAuthSuccess: () -> Unit,
   isExternalLoading: Boolean = false,
   externalError: String? = null,
+  prefilledEmail: String = "",
+  pendingGoogleLink: PendingGoogleLink? = null,
+  externalInfoMessage: String? = null,
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val haptic = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
   val context = LocalContext.current
+  val credentialManager = remember(context) { CredentialManager.create(context) }
   val scope = rememberCoroutineScope()
 
   var mode by remember { mutableStateOf(EmailAuthMode.SIGN_IN) }
-  var email by remember { mutableStateOf("") }
+  var email by remember(prefilledEmail) { mutableStateOf(prefilledEmail) }
   var password by remember { mutableStateOf("") }
   var confirmPassword by remember { mutableStateOf("") }
   var passwordVisible by remember { mutableStateOf(false) }
   var isLoading by remember { mutableStateOf(false) }
   var errorMessage by remember { mutableStateOf<String?>(null) }
-  var infoMessage by remember { mutableStateOf<String?>(null) }
+  var infoMessage by remember(externalInfoMessage) { mutableStateOf(externalInfoMessage) }
+  var offerGoogleLink by remember { mutableStateOf(false) }
 
   val combinedLoading = isLoading || isExternalLoading
   val combinedError = errorMessage ?: externalError
@@ -138,20 +155,75 @@ fun EmailAuthScreen(
       else -> {
         isLoading = true
         errorMessage = null
-        infoMessage = null
+        infoMessage = externalInfoMessage
+        offerGoogleLink = false
         scope.launch {
-          try {
-            val auth = FirebaseAuth.getInstance()
-            if (mode == EmailAuthMode.SIGN_IN) {
-              auth.signInWithEmailAndPassword(trimmedEmail, password).await()
-            } else {
-              auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+          when (
+            val outcome = AccountAuthCoordinator.authenticateWithEmailAndMaybeLink(
+              context = context,
+              isSignUp = mode == EmailAuthMode.SIGN_UP,
+              emailInput = trimmedEmail,
+              password = password,
+              pendingGoogleLink = pendingGoogleLink
+            )
+          ) {
+            is EmailAuthOutcome.Authenticated -> {
+              isLoading = false
+              onAuthSuccess()
             }
-            isLoading = false
-            onAuthSuccess()
-          } catch (e: Exception) {
-            isLoading = false
-            errorMessage = mapFirebaseAuthError(e)
+            is EmailAuthOutcome.SuggestLinkWithGoogle -> {
+              isLoading = false
+              offerGoogleLink = true
+              infoMessage = outcome.message
+            }
+            is EmailAuthOutcome.Error -> {
+              isLoading = false
+              errorMessage = outcome.message
+            }
+          }
+        }
+      }
+    }
+  }
+
+  val linkWithGoogleNow: () -> Unit = {
+    focusManager.clearFocus()
+    val trimmedEmail = email.trim()
+    val activity = context.findAuthActivity()
+    when {
+      trimmedEmail.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() -> {
+        errorMessage = "Ingresa un correo electrónico válido."
+      }
+      password.length < 6 -> {
+        errorMessage = "Escribe una contraseña de al menos 6 caracteres para vincularla a tu cuenta de Google."
+      }
+      activity == null -> {
+        errorMessage = "No se pudo abrir el selector de Google en esta pantalla."
+      }
+      else -> {
+        isLoading = true
+        errorMessage = null
+        scope.launch {
+          when (
+            val outcome = AccountAuthCoordinator.signInWithGoogleAndLinkPassword(
+              activity = activity,
+              credentialManager = credentialManager,
+              emailInput = trimmedEmail,
+              password = password
+            )
+          ) {
+            is EmailAuthOutcome.Authenticated -> {
+              isLoading = false
+              onAuthSuccess()
+            }
+            is EmailAuthOutcome.SuggestLinkWithGoogle -> {
+              isLoading = false
+              infoMessage = outcome.message
+            }
+            is EmailAuthOutcome.Error -> {
+              isLoading = false
+              errorMessage = outcome.message
+            }
           }
         }
       }
@@ -176,7 +248,7 @@ fun EmailAuthScreen(
           infoMessage = "Te enviamos un correo para restablecer tu contraseña a $trimmedEmail."
         } catch (e: Exception) {
           isLoading = false
-          errorMessage = mapFirebaseAuthError(e)
+          errorMessage = AccountAuthCoordinator.mapFirebaseAuthError(e)
         }
       }
     }
@@ -534,6 +606,37 @@ fun EmailAuthScreen(
               }
             }
 
+            AnimatedVisibility(visible = offerGoogleLink) {
+              val linkInteraction = rememberBounceInteractionSource()
+              Button(
+                onClick = {
+                  if (!combinedLoading) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    linkWithGoogleNow()
+                  }
+                },
+                enabled = !combinedLoading,
+                interactionSource = linkInteraction,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = eqColors.accentPrimary,
+                  contentColor = eqColors.onAccentPrimary
+                ),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .bouncyScale(linkInteraction, scaleDown = 0.95f)
+                  .testTag("btn_link_google_with_password")
+              ) {
+                Text(
+                  text = "Continuar con Google y vincular contraseña",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                )
+              }
+            }
+
             AnimatedVisibility(visible = isExternalLoading) {
               EquilibrioRestorationSkeleton()
             }
@@ -577,7 +680,11 @@ fun EmailAuthScreen(
                 )
               } else {
                 Text(
-                  text = if (mode == EmailAuthMode.SIGN_IN) "Iniciar sesión" else "Crear cuenta",
+                  text = when {
+                    pendingGoogleLink != null && mode == EmailAuthMode.SIGN_IN -> "Entrar y vincular Google"
+                    mode == EmailAuthMode.SIGN_IN -> "Iniciar sesión"
+                    else -> "Crear cuenta"
+                  },
                   style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold
                   ),
@@ -660,28 +767,5 @@ private fun ModePillButton(
         color = if (selected) eqColors.textPrimary else eqColors.textSecondary
       )
     }
-  }
-}
-
-private fun mapFirebaseAuthError(exception: Exception): String {
-  val code = (exception as? FirebaseAuthException)?.errorCode.orEmpty()
-  return when (code) {
-    "ERROR_INVALID_EMAIL" -> "El formato del correo electrónico no es válido."
-    "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" ->
-      "Correo o contraseña incorrectos. Verifica tus datos o usa «¿Olvidaste tu contraseña?»."
-    "ERROR_USER_NOT_FOUND" ->
-      "No encontramos una cuenta con ese correo. Puedes crear una desde la pestaña «Crear cuenta»."
-    "ERROR_EMAIL_ALREADY_IN_USE" ->
-      "Ya existe una cuenta registrada con este correo. Cambia a «Iniciar sesión»."
-    "ERROR_WEAK_PASSWORD" ->
-      "La contraseña es muy débil. Usa al menos 6 caracteres."
-    "ERROR_USER_DISABLED" ->
-      "Esta cuenta ha sido deshabilitada."
-    "ERROR_TOO_MANY_REQUESTS" ->
-      "Demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo."
-    "ERROR_OPERATION_NOT_ALLOWED" ->
-      "El acceso con correo y contraseña aún no está habilitado en Firebase Authentication."
-    else -> exception.localizedMessage?.takeIf { it.isNotBlank() }
-      ?: "No se pudo completar la autenticación por correo."
   }
 }

@@ -32,6 +32,8 @@ service cloud.firestore {
              data.email is string && data.email.size() <= 200 &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
              (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 1000)) &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 150000)) &&
+             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 20)) &&
              data.zodiacSign is string && data.zodiacSign.size() >= 1 && data.zodiacSign.size() <= 40 &&
              data.zodiacSymbol is string && data.zodiacSymbol.size() >= 1 && data.zodiacSymbol.size() <= 10 &&
              data.monthlyGoal is string && data.monthlyGoal.size() >= 1 && data.monthlyGoal.size() <= 400 &&
@@ -41,6 +43,7 @@ service cloud.firestore {
              (!('previousScores' in data) || (data.previousScores is map && data.previousScores.size() <= 6)) &&
              data.profileCompleted is bool &&
              data.assessmentCompleted is bool &&
+             (!('assessmentLastUpdatedMillis' in data) || (data.assessmentLastUpdatedMillis is int && data.assessmentLastUpdatedMillis >= 0)) &&
              data.savedMissionIds is list && data.savedMissionIds.size() <= 200 &&
                (data.savedMissionIds.size() == 0 || data.savedMissionIds[0] is string) &&
              (!('acceptedWeeklyChallengeId' in data) || (data.acceptedWeeklyChallengeId is string && data.acceptedWeeklyChallengeId.size() <= 128)) &&
@@ -72,6 +75,7 @@ service cloud.firestore {
              data.difficulty is string && data.difficulty.size() >= 1 && data.difficulty.size() <= 40 &&
              data.habitDays is string && data.habitDays.size() <= 100 &&
              data.habitEndRule is string && data.habitEndRule.size() <= 80 &&
+             (!('habitRepeatWeeks' in data) || (data.habitRepeatWeeks is int && data.habitRepeatWeeks >= 1 && data.habitRepeatWeeks <= 8)) &&
              data.createdAtMillis is int && data.createdAtMillis >= 0 &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -122,9 +126,11 @@ service cloud.firestore {
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'uid', 'email', 'name', 'photoUri', 'zodiacSign', 'zodiacSymbol', 'monthlyGoal',
+                         'uid', 'email', 'name', 'photoUri', 'photoBase64', 'birthDate',
+                         'zodiacSign', 'zodiacSymbol', 'monthlyGoal',
                          'chosenFocusDimensions', 'currentScores', 'previousScores', 'profileCompleted',
-                         'assessmentCompleted', 'savedMissionIds', 'acceptedWeeklyChallengeId',
+                         'assessmentCompleted', 'assessmentLastUpdatedMillis',
+                         'savedMissionIds', 'acceptedWeeklyChallengeId',
                          'themeMode', 'firstDayOfWeek', 'dailyGoalCount', 'confirmHabitCompletion',
                          'lastGoalChangeReason', 'dailyReminderEnabled', 'dailyReminderHour',
                          'dailyReminderMinute', 'streakGuardianEnabled', 'createdAt', 'updatedAt'
@@ -137,9 +143,11 @@ service cloud.firestore {
                        incoming().uid == existing().uid &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'email', 'name', 'photoUri', 'zodiacSign', 'zodiacSymbol', 'monthlyGoal',
+                         'email', 'name', 'photoUri', 'photoBase64', 'birthDate',
+                         'zodiacSign', 'zodiacSymbol', 'monthlyGoal',
                          'chosenFocusDimensions', 'currentScores', 'previousScores', 'profileCompleted',
-                         'assessmentCompleted', 'savedMissionIds', 'acceptedWeeklyChallengeId',
+                         'assessmentCompleted', 'assessmentLastUpdatedMillis',
+                         'savedMissionIds', 'acceptedWeeklyChallengeId',
                          'themeMode', 'firstDayOfWeek', 'dailyGoalCount', 'confirmHabitCompletion',
                          'lastGoalChangeReason', 'dailyReminderEnabled', 'dailyReminderHour',
                          'dailyReminderMinute', 'streakGuardianEnabled', 'updatedAt'
@@ -163,7 +171,7 @@ service cloud.firestore {
                            'userId', 'missionId', 'dimensionIndex', 'title', 'description',
                            'benefit', 'durationLabel', 'durationMinutes', 'frequency', 'habit',
                            'expReward', 'difficulty', 'habitDays', 'habitEndRule',
-                           'createdAtMillis', 'updatedAt'
+                           'habitRepeatWeeks', 'createdAtMillis', 'updatedAt'
                          ]) &&
                          isValidCustomMission(incoming(), userId);
 
@@ -174,7 +182,8 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'missionId', 'dimensionIndex', 'title', 'description', 'benefit',
                            'durationLabel', 'durationMinutes', 'frequency', 'habit', 'expReward',
-                           'difficulty', 'habitDays', 'habitEndRule', 'createdAtMillis', 'updatedAt'
+                           'difficulty', 'habitDays', 'habitEndRule', 'habitRepeatWeeks',
+                           'createdAtMillis', 'updatedAt'
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(missionId);
