@@ -2,8 +2,15 @@ package com.example.ui.screens
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,33 +32,44 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Hexagon
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,13 +79,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.example.model.GamificationStats
 import com.example.model.UserProfile
 import com.example.ui.components.MorphCheckBadge
+import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
 import com.example.ui.components.equilibrioTween
 import com.example.ui.components.rememberAnimatorDurationScale
+import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.equilibrioColors
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -81,7 +102,8 @@ private data class AchievementBadgeItem(
   val description: String,
   val icon: ImageVector,
   val unlocked: Boolean,
-  val progressLabel: String
+  val progressLabel: String,
+  val progressFraction: Float = 0f
 )
 
 private fun buildAchievementBadges(
@@ -104,7 +126,8 @@ private fun buildAchievementBadges(
       description = "Completa tu primera misión en cualquier área",
       icon = Icons.Outlined.Flag,
       unlocked = safeCompletions >= 1,
-      progressLabel = "${minOf(safeCompletions, 1)} / 1"
+      progressLabel = "${minOf(safeCompletions, 1)} / 1",
+      progressFraction = (safeCompletions / 1f).coerceIn(0f, 1f)
     ),
     AchievementBadgeItem(
       id = "streak_3",
@@ -112,7 +135,8 @@ private fun buildAchievementBadges(
       description = "Mantén una racha activa de 3 días seguidos",
       icon = Icons.Outlined.LocalFireDepartment,
       unlocked = safeStreak >= 3,
-      progressLabel = "${minOf(safeStreak, 3)} / 3 días"
+      progressLabel = "${minOf(safeStreak, 3)} / 3 días",
+      progressFraction = (safeStreak / 3f).coerceIn(0f, 1f)
     ),
     AchievementBadgeItem(
       id = "streak_7",
@@ -120,7 +144,8 @@ private fun buildAchievementBadges(
       description = "Alcanza 7 días consecutivos cuidando tu equilibrio",
       icon = Icons.Outlined.DateRange,
       unlocked = safeStreak >= 7,
-      progressLabel = "${minOf(safeStreak, 7)} / 7 días"
+      progressLabel = "${minOf(safeStreak, 7)} / 7 días",
+      progressFraction = (safeStreak / 7f).coerceIn(0f, 1f)
     ),
     AchievementBadgeItem(
       id = "custom_creator",
@@ -128,7 +153,8 @@ private fun buildAchievementBadges(
       description = "Crea tu propia misión o hábito personalizado",
       icon = Icons.Outlined.AutoAwesome,
       unlocked = safeCustom >= 1,
-      progressLabel = "${minOf(safeCustom, 1)} / 1"
+      progressLabel = "${minOf(safeCustom, 1)} / 1",
+      progressFraction = (safeCustom / 1f).coerceIn(0f, 1f)
     ),
     AchievementBadgeItem(
       id = "ten_missions",
@@ -136,7 +162,8 @@ private fun buildAchievementBadges(
       description = "Completa 10 misiones registradas en tu historial",
       icon = Icons.Outlined.EmojiEvents,
       unlocked = safeCompletions >= 10,
-      progressLabel = "${minOf(safeCompletions, 10)} / 10"
+      progressLabel = "${minOf(safeCompletions, 10)} / 10",
+      progressFraction = (safeCompletions / 10f).coerceIn(0f, 1f)
     ),
     AchievementBadgeItem(
       id = "balanced_hex",
@@ -144,15 +171,22 @@ private fun buildAchievementBadges(
       description = "Llega a 75% de armonía o 3/10 real en las 6 áreas",
       icon = Icons.Outlined.Hexagon,
       unlocked = safeHarmony >= 75 || allDimsActive,
-      progressLabel = "$safeHarmony%"
+      progressLabel = "$safeHarmony%",
+      progressFraction = (safeHarmony / 75f).coerceIn(0f, 1f)
     )
   )
 }
 
 /**
- * Apartado Logros (pestaña 2):
- * Muestra únicamente la tarjeta de nivel con su progreso e insignias reales.
+ * Apartado Logros (v2):
+ * - Presupuesto <= 1.3 pantallas.
+ * - Tarjeta de nivel con EXP y progreso animado.
+ * - Franja "Siguiente insignia" con barra de progreso.
+ * - Rejilla 2x3 de insignias (las bloqueadas en fantasma, desbloqueadas con barrido).
+ * - ModalBottomSheet de detalle al pulsar una insignia.
+ * - Hero colapsable con blur Haze: solo título "Logros".
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogrosSection(
   userProfile: UserProfile,
@@ -165,6 +199,8 @@ fun LogrosSection(
 ) {
   val animScale = rememberAnimatorDurationScale()
   val eqColors = MaterialTheme.equilibrioColors
+  val density = LocalDensity.current
+  val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
   val expPerLevel = GamificationStats.EXP_PER_LEVEL.coerceAtLeast(1)
   val safeTotalExp = userProfile.exp.coerceAtLeast(0)
@@ -187,6 +223,9 @@ fun LogrosSection(
     )
   }
   val unlockedCount = remember(badges) { badges.count { it.unlocked } }
+  val nextBadge = remember(badges) { badges.firstOrNull { !it.unlocked } }
+
+  var selectedBadgeForSheet by remember { mutableStateOf<AchievementBadgeItem?>(null) }
 
   val animatedLevelProgress by animateFloatAsState(
     targetValue = levelProgress,
@@ -201,8 +240,6 @@ fun LogrosSection(
 
   val listState = rememberLazyListState()
   val heroHazeState = rememberHazeState()
-  val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-  val density = LocalDensity.current
 
   val expandedHeroHeight = 82.dp
   val compactHeroHeight = 54.dp
@@ -240,9 +277,10 @@ fun LogrosSection(
         .then(if (supportsNativeBlur) Modifier.hazeSource(state = heroHazeState) else Modifier)
         .padding(horizontal = 20.dp)
         .testTag("logros_lazy_list"),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
       contentPadding = PaddingValues(top = 8.dp, bottom = 124.dp)
     ) {
+      // 1. Espacio para el hero superior expandido
       item(key = "logros_header") {
         Spacer(
           modifier = Modifier
@@ -252,267 +290,347 @@ fun LogrosSection(
         )
       }
 
-    // Tarjeta Hero de Nivel y EXP
-    item(key = "logros_level_hero") {
-      Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = eqColors.surfaceCard,
-        border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("card_logros_level")
-      ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Box(
-                modifier = Modifier
-                  .size(46.dp)
-                  .clip(CircleShape)
-                  .background(eqColors.surfaceVariant)
-                  .border(0.8.dp, eqColors.hairlineBorder, CircleShape),
-                contentAlignment = Alignment.Center
-              ) {
-                Icon(
-                  imageVector = Icons.Outlined.WorkspacePremium,
-                  contentDescription = null,
-                  tint = eqColors.accentPrimary,
-                  modifier = Modifier.size(22.dp)
-                )
-              }
-              Spacer(modifier = Modifier.width(12.dp))
-              Column {
-                Text(
-                  text = "Nivel ${userProfile.level.coerceAtLeast(1)}",
-                  style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum"
-                  ),
-                  color = eqColors.textPrimary
-                )
-                Text(
-                  text = userProfile.rank,
-                  style = MaterialTheme.typography.labelLarge,
-                  color = eqColors.textSecondary
-                )
-              }
-            }
-
-            Surface(
-              shape = RoundedCornerShape(50),
-              color = eqColors.surfaceVariant,
-              border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Icon(
-                  imageVector = Icons.Default.ElectricBolt,
-                  contentDescription = null,
-                  tint = eqColors.accentPrimary,
-                  modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                  text = "$animatedTotalExp EXP",
-                  style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum"
-                  ),
-                  color = eqColors.textPrimary
-                )
-              }
-            }
-          }
-
-          Spacer(modifier = Modifier.height(16.dp))
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-          ) {
-            Text(
-              text = "Progreso al Nivel ${userProfile.level.coerceAtLeast(1) + 1}",
-              style = MaterialTheme.typography.labelSmall,
-              color = eqColors.textSecondary
-            )
-            Text(
-              text = "$expInCurrentLevel / $expPerLevel EXP",
-              style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-              ),
-              color = eqColors.textPrimary
-            )
-          }
-
-          Spacer(modifier = Modifier.height(7.dp))
-
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(6.dp)
-              .clip(RoundedCornerShape(50))
-              .background(eqColors.surfaceVariant)
-          ) {
-            Box(
-              modifier = Modifier
-                .fillMaxWidth(animatedLevelProgress)
-                .height(6.dp)
-                .clip(RoundedCornerShape(50))
-                .background(eqColors.accentPrimary)
-            )
-          }
-
-          Spacer(modifier = Modifier.height(16.dp))
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            LogrosMetricPill(
-              label = "Completadas",
-              value = "${completionsCount.coerceAtLeast(0)}",
-              modifier = Modifier.weight(1f)
-            )
-            LogrosMetricPill(
-              label = "Insignias",
-              value = "$unlockedCount/${badges.size}",
-              modifier = Modifier.weight(1f)
-            )
-            LogrosMetricPill(
-              label = "Armonía",
-              value = "${liveHarmonyPercentage.coerceIn(0, 100)}%",
-              modifier = Modifier.weight(1f)
-            )
-          }
-        }
-      }
-    }
-
-    // Cabecera de Insignias
-    item(key = "logros_badges_header") {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(top = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = "Insignias de Equilibrio",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = eqColors.textPrimary
-        )
-        Text(
-          text = "$unlockedCount / ${badges.size} logradas",
-          style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontFeatureSettings = "tnum"
-          ),
-          color = eqColors.accentText
-        )
-      }
-    }
-
-    items(badges, key = { "badge_${it.id}" }) { badge ->
-      val cardBg by animateColorAsState(
-        targetValue = if (badge.unlocked) eqColors.surfaceCard else eqColors.offDayCard,
-        animationSpec = equilibrioTween(220, animScale),
-        label = "badge_bg_${badge.id}"
-      )
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cardBg,
-        border = BorderStroke(
-          0.8.dp,
-          if (badge.unlocked) eqColors.accentPrimary.copy(alpha = 0.4f) else eqColors.hairlineBorder
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("logros_badge_${badge.id}")
-      ) {
-        Row(
+      // 2. Tarjeta Hero de Nivel y EXP (M3 editorial oscura)
+      item(key = "logros_level_hero") {
+        Surface(
+          shape = RoundedCornerShape(28.dp),
+          color = eqColors.surfaceCard,
+          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
           modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically
+            .testTag("card_logros_level")
         ) {
-          Box(
-            modifier = Modifier
-              .size(42.dp)
-              .clip(CircleShape)
-              .background(if (badge.unlocked) eqColors.accentPrimary else eqColors.surfaceVariant),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(
-              imageVector = if (badge.unlocked) badge.icon else Icons.Default.Lock,
-              contentDescription = null,
-              tint = if (badge.unlocked) eqColors.onAccentPrimary else eqColors.textTertiary,
-              modifier = Modifier.size(20.dp)
-            )
-          }
-
-          Spacer(modifier = Modifier.width(14.dp))
-
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = badge.title,
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-              color = if (badge.unlocked) eqColors.textPrimary else eqColors.textSecondary
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = badge.description,
-              style = MaterialTheme.typography.bodySmall,
-              color = if (badge.unlocked) eqColors.textSecondary else eqColors.textTertiary
-            )
-          }
-
-          Spacer(modifier = Modifier.width(8.dp))
-
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = if (badge.unlocked) eqColors.successBadge else eqColors.surfaceVariant
-          ) {
+          Column(modifier = Modifier.padding(20.dp)) {
             Row(
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              if (badge.unlocked) {
-                MorphCheckBadge(
-                  checked = true,
-                  size = 14.dp,
-                  checkedContainerColor = eqColors.accentPrimary,
-                  checkedMarkColor = eqColors.onAccentPrimary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                  modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(eqColors.surfaceVariant)
+                    .border(0.8.dp, eqColors.hairlineBorder, CircleShape),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.WorkspacePremium,
+                    contentDescription = null,
+                    tint = eqColors.accentPrimary,
+                    modifier = Modifier.size(22.dp)
+                  )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                  Text(
+                    text = "Nivel ${userProfile.level.coerceAtLeast(1)}",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                      fontWeight = FontWeight.Bold,
+                      fontFeatureSettings = "tnum"
+                    ),
+                    color = eqColors.textPrimary
+                  )
+                  Text(
+                    text = userProfile.rank,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = eqColors.textSecondary
+                  )
+                }
               }
+
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = eqColors.surfaceVariant,
+                border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.ElectricBolt,
+                    contentDescription = null,
+                    tint = eqColors.accentPrimary,
+                    modifier = Modifier.size(15.dp)
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text(
+                    text = "$animatedTotalExp EXP",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                      fontWeight = FontWeight.Bold,
+                      fontFeatureSettings = "tnum"
+                    ),
+                    color = eqColors.textPrimary
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
               Text(
-                text = if (badge.unlocked) "Lograda" else badge.progressLabel,
+                text = "Progreso al Nivel ${userProfile.level.coerceAtLeast(1) + 1}",
+                style = MaterialTheme.typography.labelSmall,
+                color = eqColors.textSecondary
+              )
+              Text(
+                text = "$expInCurrentLevel / $expPerLevel EXP",
                 style = MaterialTheme.typography.labelSmall.copy(
                   fontWeight = FontWeight.Bold,
                   fontFeatureSettings = "tnum"
                 ),
-                color = if (badge.unlocked) eqColors.successText else eqColors.textSecondary
+                color = eqColors.textPrimary
+              )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(eqColors.surfaceVariant)
+            ) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth(animatedLevelProgress)
+                  .height(6.dp)
+                  .clip(RoundedCornerShape(50))
+                  .background(eqColors.accentPrimary)
+              )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              LogrosMetricPill(
+                label = "Completadas",
+                value = "${completionsCount.coerceAtLeast(0)}",
+                modifier = Modifier.weight(1f)
+              )
+              LogrosMetricPill(
+                label = "Insignias",
+                value = "$unlockedCount/${badges.size}",
+                modifier = Modifier.weight(1f)
+              )
+              LogrosMetricPill(
+                label = "Armonía",
+                value = "${liveHarmonyPercentage.coerceIn(0, 100)}%",
+                modifier = Modifier.weight(1f)
               )
             }
           }
         }
       }
-    }
+
+      // 3. Franja "Siguiente insignia" con barra de progreso
+      item(key = "logros_next_badge_strip") {
+        if (nextBadge != null) {
+          val nextProgressAnim by animateFloatAsState(
+            targetValue = nextBadge.progressFraction,
+            animationSpec = equilibrioTween(500, animScale),
+            label = "next_badge_progress"
+          )
+          Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = eqColors.surfaceVariant
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(
+                      imageVector = Icons.Outlined.WorkspacePremium,
+                      contentDescription = null,
+                      tint = eqColors.accentPrimary,
+                      modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "SIGUIENTE INSIGNIA",
+                      style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp
+                      ),
+                      color = eqColors.accentText
+                    )
+                  }
+                }
+
+                Text(
+                  text = nextBadge.progressLabel,
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                  ),
+                  color = eqColors.textPrimary
+                )
+              }
+
+              Spacer(modifier = Modifier.height(10.dp))
+
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                  modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(eqColors.surfaceVariant),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = nextBadge.icon,
+                    contentDescription = null,
+                    tint = eqColors.accentPrimary,
+                    modifier = Modifier.size(20.dp)
+                  )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = nextBadge.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = eqColors.textPrimary
+                  )
+                  Text(
+                    text = nextBadge.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = eqColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(12.dp))
+
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(5.dp)
+                  .clip(RoundedCornerShape(50))
+                  .background(eqColors.surfaceVariant)
+              ) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth(nextProgressAnim)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(eqColors.accentPrimary)
+                )
+              }
+            }
+          }
+        } else {
+          // Todas las insignias desbloqueadas
+          Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = eqColors.successContainer,
+            border = BorderStroke(0.8.dp, eqColors.successBorder),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Row(
+              modifier = Modifier.padding(16.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                tint = eqColors.successText,
+                modifier = Modifier.size(24.dp)
+              )
+              Spacer(modifier = Modifier.width(12.dp))
+              Column {
+                Text(
+                  text = "¡Todas las insignias desbloqueadas!",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.successStrongText
+                )
+                Text(
+                  text = "Has alcanzado todos los hitos de constancia y armonía.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = eqColors.successBodyText
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Rejilla 2x3 de Insignias (bloqueadas en fantasma, desbloqueadas con barrido)
+      item(key = "logros_badges_grid_header") {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Tus 6 insignias",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+          Text(
+            text = "$unlockedCount / ${badges.size} logradas",
+            style = MaterialTheme.typography.labelSmall,
+            color = eqColors.accentText
+          )
+        }
+      }
+
+      item(key = "logros_badges_grid_content") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          badges.chunked(2).forEach { pair ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              pair.forEach { badge ->
+                BadgeGridCard(
+                  badge = badge,
+                  animScale = animScale,
+                  modifier = Modifier.weight(1f),
+                  onClick = { selectedBadgeForSheet = badge }
+                )
+              }
+              if (pair.size == 1) {
+                Spacer(modifier = Modifier.weight(1f))
+              }
+            }
+          }
+        }
+      }
 
       item(key = "logros_bottom_space") {
         Spacer(modifier = Modifier.navigationBarsPadding().height(8.dp))
       }
     }
 
-    // Hero colapsable de árbol único (SOLO título "Logros")
+    // Hero colapsable de árbol único (SOLO título "Logros") con blur Haze
     val animatedHeroHeight = lerp(expandedHeroHeight, compactHeroHeight, p)
     val heroBlurStyle = HazeStyle(
       backgroundColor = eqColors.canvasBackground.copy(alpha = 0.78f * p),
@@ -591,6 +709,239 @@ fun LogrosSection(
           }
         }
       }
+    }
+
+    // ModalBottomSheet para detalle de la insignia pulsada
+    selectedBadgeForSheet?.let { badge ->
+      ModalBottomSheet(
+        onDismissRequest = { selectedBadgeForSheet = null },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = eqColors.surfaceCard,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = eqColors.hairlineBorder) }
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+          ) {
+            IconButton(onClick = { selectedBadgeForSheet = null }) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Cerrar",
+                tint = eqColors.textSecondary
+              )
+            }
+          }
+
+          Box(
+            modifier = Modifier
+              .size(64.dp)
+              .clip(CircleShape)
+              .background(
+                if (badge.unlocked) eqColors.accentPrimary else eqColors.surfaceVariant
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = if (badge.unlocked) badge.icon else Icons.Default.Lock,
+              contentDescription = null,
+              tint = if (badge.unlocked) eqColors.onAccentPrimary else eqColors.textTertiary,
+              modifier = Modifier.size(32.dp)
+            )
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          Text(
+            text = badge.title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+
+          Spacer(modifier = Modifier.height(6.dp))
+
+          Text(
+            text = badge.description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = eqColors.textSecondary
+          )
+
+          Spacer(modifier = Modifier.height(16.dp))
+
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = if (badge.unlocked) eqColors.successBadge else eqColors.surfaceVariant
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              if (badge.unlocked) {
+                MorphCheckBadge(
+                  checked = true,
+                  size = 16.dp,
+                  checkedContainerColor = eqColors.accentPrimary,
+                  checkedMarkColor = eqColors.onAccentPrimary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+              }
+              Text(
+                text = if (badge.unlocked) "Insignia desbloqueada" else "En progreso: ${badge.progressLabel}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (badge.unlocked) eqColors.successText else eqColors.textSecondary
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Tarjeta individual de insignia para la rejilla 2x3.
+ * Desbloqueada: borde suave, microanimación de barrido y check.
+ * Bloqueada: estilo fantasma (alpha reducido, borde tenue, icono de candado).
+ */
+@Composable
+private fun BadgeGridCard(
+  badge: AchievementBadgeItem,
+  animScale: Float,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit
+) {
+  val eqColors = MaterialTheme.equilibrioColors
+  val interaction = rememberBounceInteractionSource()
+
+  // Barrido sutil para insignias desbloqueadas
+  val infiniteTransition = rememberInfiniteTransition(label = "badge_shimmer")
+  val shimmerOffset by infiniteTransition.animateFloat(
+    initialValue = -1f,
+    targetValue = 2f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(2800, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "shimmer_offset"
+  )
+
+  val borderBrush = if (badge.unlocked && animScale > 0f) {
+    Brush.linearGradient(
+      colors = listOf(
+        eqColors.hairlineBorder,
+        eqColors.accentPrimary.copy(alpha = 0.7f),
+        eqColors.hairlineBorder
+      ),
+      start = androidx.compose.ui.geometry.Offset(shimmerOffset * 150f, 0f),
+      end = androidx.compose.ui.geometry.Offset((shimmerOffset + 1f) * 150f, 150f)
+    )
+  } else {
+    Brush.linearGradient(
+      colors = listOf(
+        if (badge.unlocked) eqColors.accentPrimary.copy(alpha = 0.4f) else eqColors.hairlineBorder.copy(alpha = 0.5f),
+        if (badge.unlocked) eqColors.accentPrimary.copy(alpha = 0.4f) else eqColors.hairlineBorder.copy(alpha = 0.5f)
+      )
+    )
+  }
+
+  Surface(
+    onClick = onClick,
+    interactionSource = interaction,
+    shape = RoundedCornerShape(20.dp),
+    color = if (badge.unlocked) eqColors.surfaceCard else eqColors.offDayCard.copy(alpha = 0.45f),
+    border = BorderStroke(0.8.dp, borderBrush),
+    modifier = modifier
+      .alpha(if (badge.unlocked) 1f else 0.58f)
+      .bouncyScale(interaction, scaleDown = 0.95f)
+      .testTag("logros_badge_${badge.id}")
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Box(
+          modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (badge.unlocked) eqColors.accentPrimary else eqColors.surfaceVariant),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = if (badge.unlocked) badge.icon else Icons.Default.Lock,
+            contentDescription = null,
+            tint = if (badge.unlocked) eqColors.onAccentPrimary else eqColors.textTertiary,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+
+        if (badge.unlocked) {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = eqColors.successBadge
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              MorphCheckBadge(
+                checked = true,
+                size = 12.dp,
+                checkedContainerColor = eqColors.accentPrimary,
+                checkedMarkColor = eqColors.onAccentPrimary
+              )
+              Spacer(modifier = Modifier.width(3.dp))
+              Text(
+                text = "Lograda",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.successText
+              )
+            }
+          }
+        } else {
+          Text(
+            text = badge.progressLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontWeight = FontWeight.SemiBold,
+              fontFeatureSettings = "tnum"
+            ),
+            color = eqColors.textTertiary
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      Text(
+        text = badge.title,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = if (badge.unlocked) eqColors.textPrimary else eqColors.textSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+
+      Spacer(modifier = Modifier.height(2.dp))
+
+      Text(
+        text = badge.description,
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+        color = if (badge.unlocked) eqColors.textSecondary else eqColors.textTertiary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        lineHeight = 15.sp
+      )
     }
   }
 }

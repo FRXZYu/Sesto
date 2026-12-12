@@ -1,12 +1,16 @@
 package com.example.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,20 +36,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.Hexagon
-import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -58,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +85,7 @@ import com.example.model.AssessmentReport
 import com.example.model.BalanceMission
 import com.example.model.DimensionsProvider
 import com.example.model.GamificationStats
+import com.example.model.LifeDimension
 import com.example.ui.components.EquilibrioCardSkeleton
 import com.example.ui.components.MorphCheckBadge
 import com.example.ui.components.WeeklyChallengeCard
@@ -88,9 +102,17 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 /**
- * Apartado Explorar (pestaña 1):
- * Catálogo agrupado, chips de filtro funcionales y tarjetas compactas con borde hairline.
+ * Pestaña Explorar (v2):
+ * - Hero colapsable con blur: solo título y botón Crear.
+ * - Buscador sticky con blur (Haze) + chips de filtro.
+ * - Reto semanal destacado.
+ * - Raíl horizontal "Enfoque prioritario" con snap y asomo al 85%.
+ * - Rejilla 2x3 de dimensiones: cada tile abre ModalBottomSheet con sus misiones.
+ * - Fila Guardadas / Creadas que abre sheet respectivo.
+ * - Sin resumen de EXP/racha ni completadas duplicadas.
+ * - Presupuesto <= 1.3 pantallas; detalle en sheet.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MissionsSection(
   report: AssessmentReport,
@@ -105,29 +127,23 @@ fun MissionsSection(
   onScrolledChanged: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
-  var selectedCategoryIndex by remember { mutableIntStateOf(0) }
   val animScale = rememberAnimatorDurationScale()
+  val eqColors = MaterialTheme.equilibrioColors
+  val density = LocalDensity.current
+  val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-  val categories = remember {
-    listOf(
-      "Todas",
-      "1.5x Enfoque",
-      "Autoestima",
-      "Ejercicio",
-      "Descanso",
-      "Relaciones",
-      "Hobbies",
-      "Excelencia",
-      "Guardadas",
-      "Tus creaciones"
-    )
-  }
-
-  val safeCategoryIndex = selectedCategoryIndex.coerceIn(0, categories.lastIndex)
+  var searchQuery by remember { mutableStateOf("") }
+  var selectedCategoryIndex by remember { mutableIntStateOf(0) }
   var acceptChallengeTapped by remember(weeklyChallenge?.id, isWeeklyChallengeAccepted) {
     mutableStateOf(false)
   }
 
+  // Estado para el ModalBottomSheet de dimensión o colección
+  var selectedDimensionForSheet by remember { mutableStateOf<LifeDimension?>(null) }
+  var selectedCollectionTitle by remember { mutableStateOf<String?>(null) }
+  var selectedCollectionMissions by remember { mutableStateOf<List<BalanceMission>>(emptyList()) }
+
+  val dimensions = DimensionsProvider.dimensions
   val weakDimensions = remember(report.scores) {
     report.scores.entries
       .sortedBy { it.value }
@@ -136,62 +152,43 @@ fun MissionsSection(
       .toSet()
   }
 
-  val filteredMissions = remember(safeCategoryIndex, missions, weakDimensions) {
-    val baseList = when (safeCategoryIndex) {
-      0 -> missions
-      1 -> missions.filter { it.isWeaknessFocus || it.isPriorityFocus || it.dimensionIndex in weakDimensions }
-        .ifEmpty { missions }
-      in 2..7 -> missions.filter { it.dimensionIndex == safeCategoryIndex - 2 }
-      8 -> missions.filter { it.isSavedForLater }
-      9 -> missions.filter { it.isCustom || it.isHabit }
-      else -> missions
-    }
-    baseList.sortedWith(
-      compareBy<BalanceMission> { it.isCompleted }
-        .thenBy { it.isHabit && !it.isHabitScheduledToday }
-        .thenByDescending { it.hasMultiplier }
+  val categories = remember {
+    listOf(
+      "Todas",
+      "1.5x Enfoque",
+      "Guardadas",
+      "Tus creaciones"
     )
   }
+  val safeCategoryIndex = selectedCategoryIndex.coerceIn(0, categories.lastIndex)
 
-  val priorityGroup = remember(filteredMissions, safeCategoryIndex, weakDimensions) {
-    if (safeCategoryIndex != 0) {
-      emptyList()
-    } else {
-      filteredMissions
-        .filter { !it.isCompleted && (it.hasMultiplier || it.isWeaknessFocus || it.dimensionIndex in weakDimensions) }
-        .take(4)
-    }
-  }
-
-  val priorityIds = remember(priorityGroup) { priorityGroup.map { it.id }.toSet() }
-
-  val groupedByDimension = remember(filteredMissions, priorityIds, safeCategoryIndex) {
-    if (safeCategoryIndex != 0) {
-      emptyList()
-    } else {
-      DimensionsProvider.dimensions.mapNotNull { dim ->
-        val dimMissions = filteredMissions.filter {
-          !it.isCompleted && it.dimensionIndex == dim.index && it.id !in priorityIds
-        }
-        if (dimMissions.isEmpty()) null else dim to dimMissions
+  // Misiones filtradas por búsqueda o chip
+  val isSearching = searchQuery.isNotBlank()
+  val searchFilteredMissions = remember(searchQuery, missions) {
+    if (searchQuery.isBlank()) emptyList() else {
+      val q = searchQuery.trim()
+      missions.filter {
+        it.title.contains(q, ignoreCase = true) ||
+          it.summary.contains(q, ignoreCase = true) ||
+          it.dimensionTitle.contains(q, ignoreCase = true)
       }
     }
   }
 
-  val completedGroup = remember(filteredMissions, safeCategoryIndex) {
-    if (safeCategoryIndex != 0) emptyList() else filteredMissions.filter { it.isCompleted }
+  // Raíl prioritario (enfoque 1.5x o dimensiones débiles sin completar)
+  val priorityGroup = remember(missions, weakDimensions) {
+    missions
+      .filter { !it.isCompleted && (it.hasMultiplier || it.isWeaknessFocus || it.dimensionIndex in weakDimensions) }
+      .distinctBy { it.id }
+      .take(6)
   }
 
-  val dailyCapProgress by animateFloatAsState(
-    targetValue = (gamificationStats.expToday.toFloat() / GamificationStats.DAILY_EXP_CAP.toFloat()).coerceIn(0f, 1f),
-    animationSpec = equilibrioTween(460, animScale),
-    label = "missions_daily_cap"
-  )
+  val savedMissions = remember(missions) { missions.filter { it.isSavedForLater } }
+  val customMissions = remember(missions) { missions.filter { it.isCustom || it.isHabit } }
 
   val listState = rememberLazyListState()
   val heroHazeState = rememberHazeState()
-  val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-  val density = LocalDensity.current
+  val searchHazeState = rememberHazeState()
 
   val expandedHeroHeight = 84.dp
   val compactHeroHeight = 56.dp
@@ -221,11 +218,12 @@ fun MissionsSection(
     onScrolledChanged(isScrolled)
   }
 
-  val eqColors = MaterialTheme.equilibrioColors
   val createBtnInteraction = rememberBounceInteractionSource()
-  val summaryCardInteraction = rememberBounceInteractionSource()
 
-  Box(modifier = modifier.fillMaxSize()) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val screenMaxWidth = maxWidth
+    val railCardWidth = (screenMaxWidth * 0.84f).coerceIn(260.dp, 360.dp)
+
     LazyColumn(
       state = listState,
       modifier = Modifier
@@ -233,268 +231,389 @@ fun MissionsSection(
         .then(if (supportsNativeBlur) Modifier.hazeSource(state = heroHazeState) else Modifier)
         .padding(horizontal = 20.dp)
         .testTag("missions_lazy_list"),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
       contentPadding = PaddingValues(top = 8.dp, bottom = 124.dp)
     ) {
+      // 1. Espacio reservado para el hero colapsable
       item(key = "missions_header") {
-        Column(modifier = Modifier.statusBarsPadding()) {
-          Spacer(modifier = Modifier.height(expandedHeroHeight))
-
-        // Tarjeta compacta de EXP diaria + Racha
-        Surface(
-          onClick = onOpenReport,
-          interactionSource = summaryCardInteraction,
-          shape = RoundedCornerShape(22.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+        Spacer(
           modifier = Modifier
             .fillMaxWidth()
-            .bouncyScale(summaryCardInteraction, scaleDown = 0.98f)
-            .testTag("btn_missions_open_report")
-        ) {
-          Column(modifier = Modifier.padding(16.dp)) {
+            .statusBarsPadding()
+            .height(expandedHeroHeight)
+        )
+      }
+
+      // 2. Buscador sticky / superior con chips y blur Haze
+      item(key = "missions_search_and_chips") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          // Campo de búsqueda con estilo M3 editorial
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .then(
+                if (supportsNativeBlur) {
+                  Modifier.hazeEffect(
+                    state = searchHazeState,
+                    style = HazeStyle(
+                      backgroundColor = eqColors.surfaceCard.copy(alpha = 0.78f),
+                      tint = HazeTint(eqColors.surfaceCard.copy(alpha = 0.65f)),
+                      blurRadius = 18.dp
+                    )
+                  )
+                } else Modifier
+              )
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "Buscar",
+                tint = eqColors.textTertiary,
+                modifier = Modifier.size(20.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                  Text(
+                    text = "Buscar acciones o hábitos...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = eqColors.textTertiary
+                  )
+                },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = Color.Transparent,
+                  unfocusedBorderColor = Color.Transparent,
+                  focusedContainerColor = Color.Transparent,
+                  unfocusedContainerColor = Color.Transparent,
+                  focusedTextColor = eqColors.textPrimary,
+                  unfocusedTextColor = eqColors.textPrimary,
+                  cursorColor = eqColors.accentPrimary
+                ),
+                trailingIcon = {
+                  if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                      Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Limpiar búsqueda",
+                        tint = eqColors.textTertiary,
+                        modifier = Modifier.size(18.dp)
+                      )
+                    }
+                  }
+                },
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("input_search_missions")
+              )
+            }
+          }
+
+          // Chips de filtro rápido
+          LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            itemsIndexed(categories) { index, catName ->
+              val isSelected = !isSearching && safeCategoryIndex == index
+              val chipInteraction = rememberBounceInteractionSource()
+              val chipBg by animateColorAsState(
+                targetValue = if (isSelected) eqColors.ctaPill else eqColors.surfaceCard,
+                animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
+                label = "chip_bg_$index"
+              )
+              val chipTextColor by animateColorAsState(
+                targetValue = if (isSelected) eqColors.onCtaPill else eqColors.textSecondary,
+                animationSpec = equilibrioTween(160, animScale),
+                label = "chip_txt_$index"
+              )
+
+              Surface(
+                onClick = {
+                  searchQuery = ""
+                  selectedCategoryIndex = index
+                },
+                interactionSource = chipInteraction,
+                shape = RoundedCornerShape(50),
+                color = chipBg,
+                border = BorderStroke(0.8.dp, if (isSelected) eqColors.ctaPill else eqColors.hairlineBorder),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .bouncyScale(chipInteraction, scaleDown = 0.94f)
+                  .testTag("mission_category_$index")
+              ) {
+                Text(
+                  text = catName,
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                  ),
+                  color = chipTextColor,
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Si hay búsqueda activa o chip de filtro directo, muestra la lista correspondiente
+      if (isSearching) {
+        item(key = "search_header") {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Resultados de búsqueda",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = eqColors.textPrimary
+            )
+            Text(
+              text = "${searchFilteredMissions.size} encontradas",
+              style = MaterialTheme.typography.labelSmall,
+              color = eqColors.textTertiary
+            )
+          }
+        }
+
+        if (searchFilteredMissions.isEmpty()) {
+          item(key = "search_empty") {
+            EmptyExploreNote("No se encontraron acciones con «$searchQuery». Intenta otra palabra clave o explora por dimensión.")
+          }
+        } else {
+          itemsIndexed(searchFilteredMissions, key = { idx, it -> "search_${idx}_${it.id}" }) { _, mission ->
+            CompactMissionCard(
+              mission = mission,
+              onContinue = { onViewMissionDetails(mission) }
+            )
+          }
+        }
+      } else if (safeCategoryIndex == 1) {
+        // Vista 1.5x Enfoque prioritario
+        item(key = "cat_prio_header") {
+          Text(
+            text = "Acciones con 1.5x EXP en áreas de enfoque",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+        }
+        itemsIndexed(priorityGroup, key = { idx, it -> "cat_prio_${idx}_${it.id}" }) { _, mission ->
+          CompactMissionCard(
+            mission = mission,
+            onContinue = { onViewMissionDetails(mission) }
+          )
+        }
+      } else if (safeCategoryIndex == 2) {
+        // Vista Guardadas
+        item(key = "cat_saved_header") {
+          Text(
+            text = "Misiones guardadas para más tarde",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+        }
+        if (savedMissions.isEmpty()) {
+          item(key = "saved_empty") {
+            EmptyExploreNote("No tienes misiones guardadas. Abre cualquier tarjeta y pulsa 'Guardar para más tarde'.")
+          }
+        } else {
+          itemsIndexed(savedMissions, key = { idx, it -> "cat_saved_${idx}_${it.id}" }) { _, mission ->
+            CompactMissionCard(
+              mission = mission,
+              onContinue = { onViewMissionDetails(mission) }
+            )
+          }
+        }
+      } else if (safeCategoryIndex == 3) {
+        // Vista Creadas
+        item(key = "cat_custom_header") {
+          Text(
+            text = "Tus propias acciones y hábitos",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = eqColors.textPrimary
+          )
+        }
+        if (customMissions.isEmpty()) {
+          item(key = "custom_empty") {
+            EmptyExploreNote("Aún no has creado acciones propias. Pulsa 'Crear' en la barra superior.")
+          }
+        } else {
+          itemsIndexed(customMissions, key = { idx, it -> "cat_custom_${idx}_${it.id}" }) { _, mission ->
+            CompactMissionCard(
+              mission = mission,
+              onContinue = { onViewMissionDetails(mission) }
+            )
+          }
+        }
+      } else {
+        // 4. Vista general catálogo: Reto semanal + Raíl prioritario + Rejilla 2x3 de dimensiones + Guardadas/Creadas
+
+        // (a) Reto de la semana
+        if (weeklyChallenge != null) {
+          item(key = "weekly_challenge_featured") {
+            WeeklyChallengeCard(
+              challenge = weeklyChallenge,
+              isAccepted = isWeeklyChallengeAccepted,
+              isCompleted = weeklyChallenge.isCompleted,
+              onAcceptChallenge = {
+                if (!acceptChallengeTapped && !isWeeklyChallengeAccepted) {
+                  acceptChallengeTapped = true
+                  onAcceptWeeklyChallenge(weeklyChallenge)
+                }
+              },
+              onViewDetails = { onViewMissionDetails(weeklyChallenge) }
+            )
+          }
+        }
+
+        // (b) Raíl horizontal "Enfoque prioritario" con snap y asomo de tarjeta al 85%
+        if (priorityGroup.isNotEmpty()) {
+          item(key = "priority_rail_section") {
+            val railState = rememberLazyListState()
+            val snapBehavior = rememberSnapFlingBehavior(lazyListState = railState)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Enfoque prioritario",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.textPrimary
+                )
+                Text(
+                  text = "${priorityGroup.size} sugeridas",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = eqColors.textTertiary
+                )
+              }
+
+              LazyRow(
+                state = railState,
+                flingBehavior = snapBehavior,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                itemsIndexed(priorityGroup, key = { idx, it -> "rail_${idx}_${it.id}" }) { _, mission ->
+                  Box(modifier = Modifier.width(railCardWidth)) {
+                    CompactMissionCard(
+                      mission = mission,
+                      onContinue = { onViewMissionDetails(mission) }
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // (c) Rejilla 2x3 de Dimensiones: cada tile abre ModalBottomSheet con sus misiones
+        item(key = "dimensions_grid_section") {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                  modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(eqColors.surfaceVariant),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.Bolt,
-                    contentDescription = null,
-                    tint = eqColors.accentPrimary,
-                    modifier = Modifier.size(18.dp)
-                  )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                  Text(
-                    text = "${gamificationStats.expToday} / ${GamificationStats.DAILY_EXP_CAP} EXP hoy",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                      fontWeight = FontWeight.Bold,
-                      fontFeatureSettings = "tnum"
-                    ),
-                    color = eqColors.textPrimary
-                  )
-                  Text(
-                    text = if (gamificationStats.isDailyCapReached) {
-                      "Tope diario alcanzado · Sigue sumando al hexágono"
-                    } else {
-                      "Nivel ${gamificationStats.level} · 1.5x en áreas prioritarias"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = eqColors.textSecondary
-                  )
-                }
-              }
-
-              Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Surface(
-                  shape = RoundedCornerShape(50),
-                  color = eqColors.surfaceVariant,
-                  border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
-                ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                  ) {
-                    Icon(
-                      imageVector = Icons.Outlined.LocalFireDepartment,
-                      contentDescription = "Racha",
-                      tint = if (gamificationStats.activeStreakDays > 0) eqColors.streakFlame else eqColors.textTertiary,
-                      modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                      text = "${gamificationStats.activeStreakDays}d",
-                      style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                      ),
-                      color = eqColors.textPrimary
-                    )
-                  }
-                }
-                Icon(
-                  imageVector = Icons.Outlined.Hexagon,
-                  contentDescription = "Ver diagnóstico",
-                  tint = eqColors.textSecondary,
-                  modifier = Modifier.size(18.dp)
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(eqColors.surfaceVariant)
-            ) {
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth(dailyCapProgress)
-                  .height(5.dp)
-                  .clip(RoundedCornerShape(3.dp))
-                  .background(if (gamificationStats.isDailyCapReached) eqColors.successText else eqColors.accentPrimary)
-              )
-            }
-          }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Chips de filtro funcionales (sin hápticos secundarios)
-        LazyRow(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          itemsIndexed(categories) { index, catName ->
-            val isSelected = safeCategoryIndex == index
-            val chipInteraction = rememberBounceInteractionSource()
-            val chipBg by animateColorAsState(
-              targetValue = if (isSelected) eqColors.ctaPill else eqColors.surfaceCard,
-              animationSpec = equilibrioSpring(animScale),
-              label = "cat_bg_$index"
-            )
-            val chipTextColor by animateColorAsState(
-              targetValue = if (isSelected) eqColors.onCtaPill else eqColors.textSecondary,
-              animationSpec = equilibrioTween(160, animScale),
-              label = "cat_text_$index"
-            )
-
-            Surface(
-              onClick = { selectedCategoryIndex = index.coerceIn(0, categories.lastIndex) },
-              interactionSource = chipInteraction,
-              shape = RoundedCornerShape(50),
-              color = chipBg,
-              border = BorderStroke(0.8.dp, if (isSelected) eqColors.ctaPill else eqColors.hairlineBorder),
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .bouncyScale(chipInteraction, scaleDown = 0.94f)
-                .testTag("mission_category_$index")
-            ) {
               Text(
-                text = catName,
-                style = MaterialTheme.typography.labelMedium.copy(
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = chipTextColor,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                text = "Dimensiones de equilibrio",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.textPrimary
               )
+              Text(
+                text = "Toca para explorar",
+                style = MaterialTheme.typography.labelSmall,
+                color = eqColors.textTertiary
+              )
+            }
+
+            // 3 filas x 2 columnas = 6 dimensiones
+            dimensions.chunked(2).forEach { pair ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                pair.forEach { dim ->
+                  val dimCount = missions.count { it.dimensionIndex == dim.index && !it.isCompleted }
+                  DimensionCatalogTile(
+                    dimension = dim,
+                    count = dimCount,
+                    modifier = Modifier.weight(1f),
+                    onClick = { selectedDimensionForSheet = dim }
+                  )
+                }
+                if (pair.size == 1) {
+                  Spacer(modifier = Modifier.weight(1f))
+                }
+              }
             }
           }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        // (d) Fila Guardadas / Creadas
+        item(key = "collections_row_section") {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = "Tus listas",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = eqColors.textPrimary
+            )
 
-        when (safeCategoryIndex) {
-          8 -> if (filteredMissions.isEmpty()) {
-            EmptyExploreNote("Aún no tienes misiones guardadas. Abre cualquier detalle y toca 'Guardar para más tarde'.")
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              CollectionSummaryTile(
+                title = "Guardadas",
+                count = savedMissions.size,
+                icon = Icons.Outlined.BookmarkBorder,
+                accentColor = eqColors.accentPrimary,
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("collection_saved"),
+                onClick = {
+                  selectedCollectionTitle = "Misiones guardadas"
+                  selectedCollectionMissions = savedMissions
+                }
+              )
+
+              CollectionSummaryTile(
+                title = "Tus creaciones",
+                count = customMissions.size,
+                icon = Icons.Outlined.AutoAwesome,
+                accentColor = eqColors.accentPrimary,
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("collection_custom"),
+                onClick = {
+                  selectedCollectionTitle = "Tus creaciones"
+                  selectedCollectionMissions = customMissions
+                }
+              )
+            }
           }
-          9 -> if (filteredMissions.isEmpty()) {
-            EmptyExploreNote("Crea tus propias acciones o hábitos desde el botón 'Crear'.")
-          }
         }
+      }
+
+      item(key = "bottom_space") {
+        Spacer(modifier = Modifier.navigationBarsPadding().height(8.dp))
       }
     }
 
-    if (missions.isEmpty()) {
-      item(key = "missions_loading_skeleton") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          EquilibrioCardSkeleton()
-          EquilibrioCardSkeleton()
-        }
-      }
-    } else if (safeCategoryIndex == 0) {
-      if (weeklyChallenge != null) {
-        item(key = "weekly_challenge_featured") {
-          WeeklyChallengeCard(
-            challenge = weeklyChallenge,
-            isAccepted = isWeeklyChallengeAccepted,
-            isCompleted = weeklyChallenge.isCompleted,
-            onAcceptChallenge = {
-              if (!acceptChallengeTapped && !isWeeklyChallengeAccepted) {
-                acceptChallengeTapped = true
-                onAcceptWeeklyChallenge(weeklyChallenge)
-              }
-            },
-            onViewDetails = { onViewMissionDetails(weeklyChallenge) }
-          )
-        }
-      }
-
-      if (priorityGroup.isNotEmpty()) {
-        item(key = "group_header_priority") {
-          CatalogGroupHeader(
-            title = "Enfoque prioritario",
-            count = priorityGroup.size
-          )
-        }
-        itemsIndexed(priorityGroup, key = { idx, it -> "prio_${idx}_${it.id}" }) { _, mission ->
-          CompactMissionCard(
-            mission = mission,
-            onContinue = { onViewMissionDetails(mission) }
-          )
-        }
-      }
-
-      groupedByDimension.forEach { (dim, dimMissions) ->
-        item(key = "group_header_dim_${dim.index}") {
-          CatalogGroupHeader(
-            title = dim.title,
-            count = dimMissions.size
-          )
-        }
-        itemsIndexed(dimMissions, key = { idx, it -> "dim_${dim.index}_${idx}_${it.id}" }) { _, mission ->
-          CompactMissionCard(
-            mission = mission,
-            onContinue = { onViewMissionDetails(mission) }
-          )
-        }
-      }
-
-      if (completedGroup.isNotEmpty()) {
-        item(key = "group_header_completed") {
-          CatalogGroupHeader(
-            title = "Completadas hoy",
-            count = completedGroup.size
-          )
-        }
-        itemsIndexed(completedGroup, key = { idx, it -> "done_${idx}_${it.id}" }) { _, mission ->
-          CompactMissionCard(
-            mission = mission,
-            onContinue = { onViewMissionDetails(mission) }
-          )
-        }
-      }
-    } else {
-      itemsIndexed(filteredMissions, key = { idx, it -> "filtered_${safeCategoryIndex}_${idx}_${it.id}" }) { _, mission ->
-        CompactMissionCard(
-          mission = mission,
-          onContinue = { onViewMissionDetails(mission) }
-        )
-      }
-    }
-
-    item(key = "bottom_space") {
-      Spacer(modifier = Modifier.navigationBarsPadding().height(8.dp))
-    }
-  }
-
-    // Hero colapsable de árbol único (SOLO título y botón "Crear")
+    // Hero colapsable de árbol único (SOLO título y botón Crear) con blur Haze
     val animatedHeroHeight = lerp(expandedHeroHeight, compactHeroHeight, p)
     val heroBlurStyle = HazeStyle(
       backgroundColor = eqColors.canvasBackground.copy(alpha = 0.78f * p),
@@ -613,35 +732,302 @@ fun MissionsSection(
         }
       }
     }
+
+    // ModalBottomSheet para ver el catálogo de una Dimensión
+    selectedDimensionForSheet?.let { dim ->
+      val dimMissions = remember(missions, dim.index) {
+        missions.filter { it.dimensionIndex == dim.index }
+      }
+      ModalBottomSheet(
+        onDismissRequest = { selectedDimensionForSheet = null },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = eqColors.surfaceCard,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = eqColors.hairlineBorder) }
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(
+                modifier = Modifier
+                  .size(36.dp)
+                  .clip(CircleShape)
+                  .background(eqColors.dimensionColor(dim.index).copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = dim.icon,
+                  contentDescription = null,
+                  tint = eqColors.dimensionColor(dim.index),
+                  modifier = Modifier.size(20.dp)
+                )
+              }
+              Spacer(modifier = Modifier.width(10.dp))
+              Column {
+                Text(
+                  text = dim.title,
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.textPrimary
+                )
+                Text(
+                  text = "${dimMissions.size} acciones disponibles",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = eqColors.textSecondary
+                )
+              }
+            }
+
+            IconButton(onClick = { selectedDimensionForSheet = null }) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Cerrar",
+                tint = eqColors.textSecondary
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(12.dp))
+
+          LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            itemsIndexed(dimMissions, key = { idx, it -> "dim_sheet_${dim.index}_${idx}_${it.id}" }) { _, mission ->
+              CompactMissionCard(
+                mission = mission,
+                onContinue = {
+                  selectedDimensionForSheet = null
+                  onViewMissionDetails(mission)
+                }
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // ModalBottomSheet para ver Guardadas o Creadas
+    selectedCollectionTitle?.let { title ->
+      ModalBottomSheet(
+        onDismissRequest = {
+          selectedCollectionTitle = null
+          selectedCollectionMissions = emptyList()
+        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = eqColors.surfaceCard,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = eqColors.hairlineBorder) }
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = title,
+              style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+              color = eqColors.textPrimary
+            )
+            IconButton(onClick = {
+              selectedCollectionTitle = null
+              selectedCollectionMissions = emptyList()
+            }) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Cerrar",
+                tint = eqColors.textSecondary
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(12.dp))
+
+          if (selectedCollectionMissions.isEmpty()) {
+            EmptyExploreNote("No hay acciones en esta lista.")
+          } else {
+            LazyColumn(
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              itemsIndexed(selectedCollectionMissions, key = { idx, it -> "coll_sheet_${idx}_${it.id}" }) { _, mission ->
+                CompactMissionCard(
+                  mission = mission,
+                  onContinue = {
+                    selectedCollectionTitle = null
+                    selectedCollectionMissions = emptyList()
+                    onViewMissionDetails(mission)
+                  }
+                )
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
 
+/**
+ * Tile de dimensión para la rejilla 2x3 de Explorar.
+ */
 @Composable
-private fun CatalogGroupHeader(
-  title: String,
-  count: Int
+private fun DimensionCatalogTile(
+  dimension: LifeDimension,
+  count: Int,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(top = 8.dp, bottom = 2.dp, start = 2.dp, end = 2.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
+  val interaction = rememberBounceInteractionSource()
+  val dimColor = eqColors.dimensionColor(dimension.index)
+
+  Surface(
+    onClick = onClick,
+    interactionSource = interaction,
+    shape = RoundedCornerShape(20.dp),
+    color = eqColors.surfaceCard,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    modifier = modifier
+      .bouncyScale(interaction, scaleDown = 0.96f)
+      .testTag("dim_tile_${dimension.index}")
   ) {
-    Text(
-      text = title,
-      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-      color = eqColors.textPrimary
-    )
-    Text(
-      text = "$count",
-      style = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = FontWeight.SemiBold,
-        fontFeatureSettings = "tnum"
-      ),
-      color = eqColors.textTertiary
-    )
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Box(
+          modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(dimColor.copy(alpha = 0.18f)),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = dimension.icon,
+            contentDescription = null,
+            tint = dimColor,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+          contentDescription = null,
+          tint = eqColors.textTertiary,
+          modifier = Modifier.size(14.dp)
+        )
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      Text(
+        text = dimension.title,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = eqColors.textPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+
+      Spacer(modifier = Modifier.height(2.dp))
+
+      Text(
+        text = "$count acciones",
+        style = MaterialTheme.typography.labelSmall,
+        color = eqColors.textSecondary
+      )
+    }
+  }
+}
+
+/**
+ * Tile para Guardadas / Creadas
+ */
+@Composable
+private fun CollectionSummaryTile(
+  title: String,
+  count: Int,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  accentColor: Color,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit
+) {
+  val eqColors = MaterialTheme.equilibrioColors
+  val interaction = rememberBounceInteractionSource()
+
+  Surface(
+    onClick = onClick,
+    interactionSource = interaction,
+    shape = RoundedCornerShape(20.dp),
+    color = eqColors.surfaceCard,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    modifier = modifier.bouncyScale(interaction, scaleDown = 0.96f)
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+          modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(eqColors.surfaceVariant),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(16.dp)
+          )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = eqColors.textPrimary,
+            maxLines = 1
+          )
+          Text(
+            text = "$count misiones",
+            style = MaterialTheme.typography.labelSmall,
+            color = eqColors.textSecondary
+          )
+        }
+      }
+
+      Icon(
+        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+        contentDescription = null,
+        tint = eqColors.textTertiary,
+        modifier = Modifier.size(13.dp)
+      )
+    }
   }
 }
 

@@ -182,24 +182,31 @@ class UiFlowCrashReproductionTest {
   }
 
   @Test
-  fun flow4b_editar_meta_from_semana_and_fab() {
+  fun flow4b_editar_meta_from_settings_and_fab() {
     var latestGoal = ""
     setHomeContent(
       onGoalSaved = { goal, _ -> latestGoal = goal }
     )
-    composeRule.onNodeWithTag("nav_tab_semana").performClick()
+    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
+    composeRule.waitForIdle()
+    composeRule.waitUntil(5000) {
+      composeRule.onAllNodesWithTag("settings_section_profile").fetchSemanticsNodes().isNotEmpty()
+    }
+    composeRule.onNodeWithTag("settings_section_profile").performScrollTo().performClick()
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("plan_lazy_list")
-      .performScrollToNode(hasTestTag("btn_plan_edit_goal"))
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("btn_plan_edit_goal").performClick()
+    composeRule.onNodeWithTag("btn_settings_edit_monthly_goal").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("edit_goal_dialog").assertIsDisplayed()
     composeRule.onNodeWithTag("input_monthly_goal").performTextInput(" extra")
     composeRule.onNodeWithTag("btn_save_monthly_goal").performClick()
     composeRule.waitForIdle()
     assertTrue("Expected '$latestGoal' to contain 'extra'", latestGoal.contains("extra"))
+
+    composeRule.onNodeWithTag("btn_settings_back").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_settings_back").performClick()
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("fab_add_mission").performClick()
     composeRule.waitForIdle()

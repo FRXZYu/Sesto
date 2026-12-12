@@ -1,7 +1,16 @@
 package com.example.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,13 +38,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -49,10 +59,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +74,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -68,16 +83,15 @@ import com.example.data.FirstDayOfWeek
 import com.example.data.NotificationPreferences
 import com.example.domain.CompletionRecord
 import com.example.domain.DayKey
-import com.example.domain.HexagonCalculator
 import com.example.model.AssessmentReport
 import com.example.model.BalanceMission
-import com.example.model.DimensionsProvider
 import com.example.model.UserProfile
 import com.example.ui.components.EmptyReflectionsCard
-import com.example.ui.components.NotificationsSettingsCard
 import com.example.ui.components.ReflectionDiaryEntryCard
+import com.example.ui.components.WeeklyChallengeCard
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
+import com.example.ui.components.equilibrioTween
 import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.equilibrioColors
@@ -89,6 +103,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 data class DayActivitySummary(
   val dateKey: String,
@@ -141,10 +156,6 @@ object WeeklyCalendarStripBuilder {
     }
   }
 
-  /**
-   * Construye una matriz de [weekCount] semanas (de 7 días cada una) alineada al primer día
-   * de la semana elegido por el usuario, terminando en la semana actual.
-   */
   fun buildDotMatrixWeeks(
     firstDayOfWeek: FirstDayOfWeek,
     completions: List<CompletionRecord>,
@@ -169,7 +180,6 @@ object WeeklyCalendarStripBuilder {
     val currentDow = cal.get(Calendar.DAY_OF_WEEK)
     val offsetFromStart = (currentDow - startCalendarDay + 7) % 7
     val safeWeekCount = weekCount.coerceIn(1, 52)
-    // Retrocedemos al inicio de la semana actual y luego (safeWeekCount - 1) semanas atrás
     cal.add(Calendar.DAY_OF_YEAR, -offsetFromStart - ((safeWeekCount - 1) * 7))
 
     return (0 until safeWeekCount).map { _ ->
@@ -204,9 +214,14 @@ object WeeklyCalendarStripBuilder {
 }
 
 /**
- * Apartado Semana (pestaña 3):
- * Calendario de puntos de 5 semanas, fila compacta de racha/congelación, meta mensual,
- * hábitos propios, recordatorios amables, prioridades recomendadas y diario de reflexiones.
+ * Pestaña Semana (v2):
+ * - Conserva el CALENDARIO GRANDE de 5 semanas con pop escalonado de 20ms en los puntos.
+ * - Fila de racha y congelación compacta.
+ * - Segmented animado con spring(0.75, 400): Hábitos / Reflexiones / Reto.
+ * - Panel inferior animado con fade + 8dp.
+ * - Notificaciones y Meta del mes movidas a Ajustes.
+ * - Plan recomendado eliminado (presupuesto <= 1.3 pantallas).
+ * - Hero colapsable con blur Haze: título "Tu semana" y botón "Nuevo".
  */
 @Composable
 fun PlanSection(
@@ -217,7 +232,7 @@ fun PlanSection(
   allMissions: List<BalanceMission>,
   onViewMissionDetails: (BalanceMission) -> Unit,
   onOpenCreateMission: () -> Unit,
-  onEditGoal: () -> Unit,
+  onEditGoal: () -> Unit = {},
   allCompletions: List<CompletionRecord> = completionsLast14Days,
   acceptedWeeklyChallenge: BalanceMission? = null,
   notificationPrefs: NotificationPreferences = NotificationPreferences(),
@@ -232,6 +247,14 @@ fun PlanSection(
   onScrolledChanged: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
+  val animScale = rememberAnimatorDurationScale()
+  val eqColors = MaterialTheme.equilibrioColors
+  val density = LocalDensity.current
+  val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+  // Segmented inferior: 0 = Hábitos, 1 = Reflexiones, 2 = Reto
+  var selectedSegmentIndex by remember { mutableIntStateOf(0) }
+
   val dotMatrixWeeks = remember(allCompletions, firstDayOfWeek) {
     WeeklyCalendarStripBuilder.buildDotMatrixWeeks(
       firstDayOfWeek = firstDayOfWeek,
@@ -255,27 +278,14 @@ fun PlanSection(
     allMissions.filter { it.isCustom || it.isHabit }
   }
 
-  val lowestDimIndex = remember(realScores, report.scores) {
-    HexagonCalculator.findLowestRealDimension(realScores, report.scores)
-  }
-
-  val priorityPlanMissions = remember(allMissions, lowestDimIndex) {
-    val lowestList = allMissions.filter { it.dimensionIndex == lowestDimIndex }
-    val others = allMissions.filter { it.dimensionIndex != lowestDimIndex && it.isWeaknessFocus }
-    (lowestList + others).distinctBy { it.id }.take(4)
-  }
-
   val reflectionEntries = remember(allCompletions) {
     allCompletions
       .filter { it.reflectionNote.isNotBlank() || it.helpfulness != null }
       .sortedByDescending { it.completedAtMillis }
   }
 
-  val animScale = rememberAnimatorDurationScale()
   val listState = rememberLazyListState()
   val heroHazeState = rememberHazeState()
-  val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-  val density = LocalDensity.current
 
   val expandedHeroHeight = 84.dp
   val compactHeroHeight = 56.dp
@@ -305,9 +315,7 @@ fun PlanSection(
     onScrolledChanged(isScrolled)
   }
 
-  val eqColors = MaterialTheme.equilibrioColors
   val createInteraction = rememberBounceInteractionSource()
-  val editGoalInteraction = rememberBounceInteractionSource()
 
   Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
@@ -317,10 +325,10 @@ fun PlanSection(
         .then(if (supportsNativeBlur) Modifier.hazeSource(state = heroHazeState) else Modifier)
         .padding(horizontal = 20.dp)
         .testTag("plan_lazy_list"),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
       contentPadding = PaddingValues(top = 8.dp, bottom = 124.dp)
     ) {
-      // Espacio para el hero superior expandido
+      // 1. Espacio para el hero colapsable
       item(key = "plan_header") {
         Spacer(
           modifier = Modifier
@@ -330,589 +338,562 @@ fun PlanSection(
         )
       }
 
-    // Calendario de puntos (5 semanas) + resumen de semana actual
-    item(key = "plan_weekly_strip") {
-      Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = eqColors.surfaceCard,
-        border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("card_plan_dot_matrix")
-      ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                  imageVector = Icons.Outlined.CalendarMonth,
-                  contentDescription = null,
-                  tint = eqColors.accentPrimary,
-                  modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+      // 2. EL CALENDARIO GRANDE (5 semanas de puntos con pop escalonado de 20ms)
+      item(key = "plan_weekly_strip") {
+        Surface(
+          shape = RoundedCornerShape(28.dp),
+          color = eqColors.surfaceCard,
+          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_plan_dot_matrix")
+        ) {
+          Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.Top
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = eqColors.accentPrimary,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = if (firstDayOfWeek == FirstDayOfWeek.SUNDAY) "Ritmo · Dom – Sáb" else "Ritmo · Lun – Dom",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = eqColors.textSecondary
+                  )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                  Text(
+                    text = "$activeDaysInWeek",
+                    style = MaterialTheme.typography.displayMedium.copy(
+                      fontFeatureSettings = "tnum"
+                    ),
+                    color = eqColors.textPrimary
+                  )
+                  Spacer(modifier = Modifier.width(5.dp))
+                  Text(
+                    text = "/ 7 días activos",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                      fontFeatureSettings = "tnum"
+                    ),
+                    color = eqColors.textSecondary,
+                    modifier = Modifier.padding(bottom = 5.dp)
+                  )
+                }
+              }
+
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = eqColors.surfaceVariant,
+                border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
+              ) {
                 Text(
-                  text = if (firstDayOfWeek == FirstDayOfWeek.SUNDAY) "Ritmo · Dom – Sáb" else "Ritmo · Lun – Dom",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = eqColors.textSecondary
+                  text = "$totalActionsLast14Days acciones · 14d",
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                  ),
+                  color = if (totalActionsLast14Days > 0) eqColors.accentText else eqColors.textSecondary,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
               }
-              Spacer(modifier = Modifier.height(6.dp))
-              Row(verticalAlignment = Alignment.Bottom) {
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Días de la semana
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              currentWeekDays.forEach { day ->
                 Text(
-                  text = "$activeDaysInWeek",
-                  style = MaterialTheme.typography.displayMedium.copy(
+                  text = day.dayLetter,
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium
+                  ),
+                  color = if (day.isToday) eqColors.accentPrimary else eqColors.textTertiary,
+                  textAlign = TextAlign.Center,
+                  modifier = Modifier.weight(1f)
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Matriz de puntos (5 semanas = 35 días) con pop escalonado de 20ms
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              dotMatrixWeeks.forEachIndexed { weekIdx, week ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  week.forEachIndexed { dayIdx, day ->
+                    val dotStaggerIndex = weekIdx * 7 + dayIdx
+                    Box(
+                      modifier = Modifier.weight(1f),
+                      contentAlignment = Alignment.Center
+                    ) {
+                      DotMatrixDayCell(
+                        day = day,
+                        staggerIndex = dotStaggerIndex,
+                        animScale = animScale
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Leyenda discreta
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "Últimas 5 semanas",
+                style = MaterialTheme.typography.labelSmall,
+                color = eqColors.textTertiary
+              )
+
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                DotLegendItem(dotColor = eqColors.surfaceVariant, label = "0")
+                DotLegendItem(dotColor = eqColors.accentPrimary, label = "1")
+                DotLegendItem(dotColor = eqColors.textPrimary, label = "2+")
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Fila de racha compacta y congelación
+      item(key = "plan_streak_compact_row") {
+        val safeStreak = userProfile.activeStreakDays.coerceAtLeast(0)
+        val safeExp = userProfile.exp.coerceAtLeast(0)
+        val canFreezeStreak = safeStreak >= 2 && safeExp >= 100
+        val freezeInteraction = rememberBounceInteractionSource()
+
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = eqColors.surfaceCard,
+          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_semana_streak_freeze")
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.weight(1f)
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(36.dp)
+                  .clip(CircleShape)
+                  .background(eqColors.surfaceVariant),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.LocalFireDepartment,
+                  contentDescription = "Racha",
+                  tint = if (safeStreak > 0) eqColors.streakFlame else eqColors.textTertiary,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+              Spacer(modifier = Modifier.width(12.dp))
+              Column {
+                Text(
+                  text = "Racha de $safeStreak ${if (safeStreak == 1) "día" else "días"}",
+                  style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                   ),
                   color = eqColors.textPrimary
                 )
-                Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                  text = "/ 7 días activos",
-                  style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFeatureSettings = "tnum"
-                  ),
-                  color = eqColors.textSecondary,
-                  modifier = Modifier.padding(bottom = 5.dp)
+                  text = when {
+                    isFrozenToday -> freezeMessage ?: "Protegida hoy. Mañana te esperamos"
+                    !freezeMessage.isNullOrBlank() -> freezeMessage
+                    canFreezeStreak -> "Puedes protegerla hoy por 100 EXP"
+                    else -> "Disponible desde 2 días de racha y 100 EXP"
+                  },
+                  style = MaterialTheme.typography.labelSmall,
+                  color = eqColors.textSecondary
                 )
               }
             }
 
-            Surface(
-              shape = RoundedCornerShape(50),
-              color = eqColors.surfaceVariant,
-              border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
-            ) {
-              Text(
-                text = "$totalActionsLast14Days acciones · 14d",
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontWeight = FontWeight.SemiBold,
-                  fontFeatureSettings = "tnum"
-                ),
-                color = if (totalActionsLast14Days > 0) eqColors.accentText else eqColors.textSecondary,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-              )
-            }
-          }
+            Spacer(modifier = Modifier.width(10.dp))
 
-          Spacer(modifier = Modifier.height(16.dp))
-
-          // Encabezados de días de la semana
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-          ) {
-            currentWeekDays.forEach { day ->
-              Text(
-                text = day.dayLetter,
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = if (day.isToday) eqColors.accentPrimary else eqColors.textTertiary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f)
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          // Matriz de puntos (5 semanas = 35 días)
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            dotMatrixWeeks.forEach { week ->
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            if (isFrozenToday) {
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = eqColors.infoContainer,
+                border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+                modifier = Modifier.testTag("semana_frozen_banner")
               ) {
-                week.forEach { day ->
-                  Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
+                Row(
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.AcUnit,
+                    contentDescription = null,
+                    tint = eqColors.accentPrimary,
+                    modifier = Modifier.size(15.dp)
+                  )
+                  Spacer(modifier = Modifier.width(5.dp))
+                  Text(
+                    text = "Protegida",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = eqColors.textPrimary
+                  )
+                }
+              }
+            } else {
+              OutlinedButton(
+                onClick = onFreezeStreak,
+                enabled = canFreezeStreak && !isFreezingStreak,
+                interactionSource = freezeInteraction,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                  containerColor = eqColors.surfaceVariant,
+                  contentColor = eqColors.textPrimary,
+                  disabledContainerColor = eqColors.surfaceVariant.copy(alpha = 0.45f),
+                  disabledContentColor = eqColors.textTertiary
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .then(
+                    if (canFreezeStreak && !isFreezingStreak) {
+                      Modifier.bouncyScale(freezeInteraction, scaleDown = 0.93f)
+                    } else {
+                      Modifier
+                    }
+                  )
+                  .testTag("btn_freeze_streak_semana")
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.AcUnit,
+                  contentDescription = null,
+                  tint = if (canFreezeStreak) eqColors.accentPrimary else eqColors.textTertiary,
+                  modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                  text = "Congelar",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Segmented Control: Hábitos / Reflexiones / Reto
+      item(key = "semana_segmented_row") {
+        val segmentOptions = listOf("Hábitos", "Reflexiones", "Reto")
+        val segmentTags = listOf("semana_tab_habitos", "semana_tab_reflexiones", "semana_tab_reto")
+
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = eqColors.surfaceCard,
+          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            segmentOptions.forEachIndexed { idx, title ->
+              val isSelected = selectedSegmentIndex == idx
+              val chipInteraction = rememberBounceInteractionSource()
+              val chipBg by animateColorAsState(
+                targetValue = if (isSelected) eqColors.ctaPill else Color.Transparent,
+                animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
+                label = "seg_bg_$idx"
+              )
+              val chipTextColor by animateColorAsState(
+                targetValue = if (isSelected) eqColors.onCtaPill else eqColors.textSecondary,
+                animationSpec = equilibrioTween(160, animScale),
+                label = "seg_text_$idx"
+              )
+
+              Surface(
+                onClick = { selectedSegmentIndex = idx },
+                interactionSource = chipInteraction,
+                shape = RoundedCornerShape(16.dp),
+                color = chipBg,
+                modifier = Modifier
+                  .weight(1f)
+                  .height(40.dp)
+                  .bouncyScale(chipInteraction, scaleDown = 0.95f)
+                  .testTag(segmentTags[idx])
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = chipTextColor
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 5. Panel inferior animado con fade + 8dp que cambia según el segmented
+      item(key = "semana_panel_content") {
+        AnimatedContent(
+          targetState = selectedSegmentIndex,
+          transitionSpec = {
+            val slidePx = with(density) { 8.dp.roundToPx() }
+            val enterFade = if (animScale <= 0f) snap<Float>() else tween<Float>((220 * animScale).toInt().coerceAtLeast(1), easing = FastOutSlowInEasing)
+            val enterSlide = if (animScale <= 0f) snap<IntOffset>() else tween<IntOffset>((220 * animScale).toInt().coerceAtLeast(1), easing = FastOutSlowInEasing)
+            val exitFade = if (animScale <= 0f) snap<Float>() else tween<Float>((150 * animScale).toInt().coerceAtLeast(1), easing = FastOutSlowInEasing)
+            (fadeIn(enterFade) + slideInVertically(enterSlide) { slidePx }) togetherWith fadeOut(exitFade)
+          },
+          label = "semana_panel_switch"
+        ) { segment ->
+          when (segment) {
+            0 -> {
+              // Panel: Hábitos
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Tus hábitos programados",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = eqColors.textPrimary
+                  )
+                  Text(
+                    text = "${customAndHabitMissions.size} activos",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = eqColors.textTertiary
+                  )
+                }
+
+                if (customAndHabitMissions.isEmpty()) {
+                  val emptyCreateInteraction = rememberBounceInteractionSource()
+                  Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = eqColors.surfaceCard,
+                    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("plan_custom_empty_card")
                   ) {
-                    DotMatrixDayCell(day = day)
+                    Column(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                      Box(
+                        modifier = Modifier
+                          .size(46.dp)
+                          .clip(CircleShape)
+                          .background(eqColors.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                      ) {
+                        Icon(
+                          imageVector = Icons.Outlined.EventRepeat,
+                          contentDescription = null,
+                          tint = eqColors.accentPrimary,
+                          modifier = Modifier.size(22.dp)
+                        )
+                      }
+                      Spacer(modifier = Modifier.height(10.dp))
+                      Text(
+                        text = "Tu ritmo semanal empieza aquí",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = eqColors.textPrimary,
+                        textAlign = TextAlign.Center
+                      )
+                      Spacer(modifier = Modifier.height(4.dp))
+                      Text(
+                        text = "Diseña hábitos diarios o para días específicos para llenar tu calendario de puntos.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = eqColors.textSecondary,
+                        textAlign = TextAlign.Center
+                      )
+                      Spacer(modifier = Modifier.height(14.dp))
+                      Button(
+                        onClick = onOpenCreateMission,
+                        interactionSource = emptyCreateInteraction,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                          containerColor = eqColors.ctaPill,
+                          contentColor = eqColors.onCtaPill
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        modifier = Modifier
+                          .height(44.dp)
+                          .bouncyScale(emptyCreateInteraction, scaleDown = 0.94f)
+                          .testTag("btn_plan_empty_create")
+                      ) {
+                        Icon(
+                          imageVector = Icons.Default.Add,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                          text = "Crear hábito",
+                          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                      }
+                    }
+                  }
+                } else {
+                  customAndHabitMissions.forEachIndexed { idx, mission ->
+                    CompactMissionCard(
+                      mission = mission,
+                      onContinue = { onViewMissionDetails(mission) }
+                    )
+                  }
+                }
+              }
+            }
+
+            1 -> {
+              // Panel: Reflexiones
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Diario de reflexiones",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = eqColors.textPrimary
+                  )
+                  Text(
+                    text = "${reflectionEntries.size} registradas",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = eqColors.textTertiary
+                  )
+                }
+
+                if (reflectionEntries.isEmpty()) {
+                  EmptyReflectionsCard()
+                } else {
+                  reflectionEntries.forEachIndexed { idx, record ->
+                    ReflectionDiaryEntryCard(
+                      record = record,
+                      mission = onResolveMissionById(record.missionId),
+                      onEditReflection = onEditReflection
+                    )
+                  }
+                }
+              }
+            }
+
+            else -> {
+              // Panel: Reto de la semana
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                  text = "Reto semanal en curso",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.textPrimary
+                )
+
+                if (acceptedWeeklyChallenge != null) {
+                  WeeklyChallengeCard(
+                    challenge = acceptedWeeklyChallenge,
+                    isAccepted = true,
+                    isCompleted = acceptedWeeklyChallenge.isCompleted,
+                    onAcceptChallenge = {},
+                    onViewDetails = { onViewMissionDetails(acceptedWeeklyChallenge) }
+                  )
+                } else {
+                  Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = eqColors.surfaceCard,
+                    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+                    modifier = Modifier.fillMaxWidth()
+                  ) {
+                    Column(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                      Box(
+                        modifier = Modifier
+                          .size(46.dp)
+                          .clip(CircleShape)
+                          .background(eqColors.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                      ) {
+                        Icon(
+                          imageVector = Icons.Outlined.Explore,
+                          contentDescription = null,
+                          tint = eqColors.accentPrimary,
+                          modifier = Modifier.size(22.dp)
+                        )
+                      }
+                      Spacer(modifier = Modifier.height(10.dp))
+                      Text(
+                        text = "No has aceptado el reto semanal",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = eqColors.textPrimary
+                      )
+                      Spacer(modifier = Modifier.height(4.dp))
+                      Text(
+                        text = "El reto semanal otorga +80 EXP fuera del tope diario para acelerar tu equilibrio.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = eqColors.textSecondary,
+                        textAlign = TextAlign.Center
+                      )
+                    }
                   }
                 }
               }
             }
           }
-
-          Spacer(modifier = Modifier.height(14.dp))
-
-          // Leyenda discreta + números de la semana actual
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = "Últimas 5 semanas",
-              style = MaterialTheme.typography.labelSmall,
-              color = eqColors.textTertiary
-            )
-
-            Row(
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              DotLegendItem(dotColor = eqColors.surfaceVariant, label = "0")
-              DotLegendItem(dotColor = eqColors.accentPrimary, label = "1")
-              DotLegendItem(dotColor = eqColors.textPrimary, label = "2+")
-            }
-          }
         }
       }
-    }
-
-    // Fila compacta de racha y congelación (movida desde Logros)
-    item(key = "plan_streak_compact_row") {
-      val safeStreak = userProfile.activeStreakDays.coerceAtLeast(0)
-      val safeExp = userProfile.exp.coerceAtLeast(0)
-      val canFreezeStreak = safeStreak >= 2 && safeExp >= 100
-      val freezeInteraction = rememberBounceInteractionSource()
-
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = eqColors.surfaceCard,
-        border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("card_semana_streak_freeze")
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-          ) {
-            Box(
-              modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(eqColors.surfaceVariant),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.LocalFireDepartment,
-                contentDescription = "Racha",
-                tint = if (safeStreak > 0) eqColors.streakFlame else eqColors.textTertiary,
-                modifier = Modifier.size(18.dp)
-              )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-              Text(
-                text = "Racha de $safeStreak ${if (safeStreak == 1) "día" else "días"}",
-                style = MaterialTheme.typography.titleSmall.copy(
-                  fontWeight = FontWeight.Bold,
-                  fontFeatureSettings = "tnum"
-                ),
-                color = eqColors.textPrimary
-              )
-              Text(
-                text = when {
-                  isFrozenToday -> freezeMessage ?: "Protegida hoy. Mañana te esperamos"
-                  !freezeMessage.isNullOrBlank() -> freezeMessage
-                  canFreezeStreak -> "Puedes protegerla hoy por 100 EXP"
-                  else -> "Disponible desde 2 días de racha y 100 EXP"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = eqColors.textSecondary
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.width(10.dp))
-
-          if (isFrozenToday) {
-            Surface(
-              shape = RoundedCornerShape(50),
-              color = eqColors.infoContainer,
-              border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-              modifier = Modifier.testTag("semana_frozen_banner")
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Icon(
-                  imageVector = Icons.Outlined.AcUnit,
-                  contentDescription = null,
-                  tint = eqColors.accentPrimary,
-                  modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                  text = "Protegida",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = eqColors.textPrimary
-                )
-              }
-            }
-          } else {
-            OutlinedButton(
-              onClick = onFreezeStreak,
-              enabled = canFreezeStreak && !isFreezingStreak,
-              interactionSource = freezeInteraction,
-              shape = RoundedCornerShape(50),
-              border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-              colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = eqColors.surfaceVariant,
-                contentColor = eqColors.textPrimary,
-                disabledContainerColor = eqColors.surfaceVariant.copy(alpha = 0.45f),
-                disabledContentColor = eqColors.textTertiary
-              ),
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .then(
-                  if (canFreezeStreak && !isFreezingStreak) {
-                    Modifier.bouncyScale(freezeInteraction, scaleDown = 0.93f)
-                  } else {
-                    Modifier
-                  }
-                )
-                .testTag("btn_freeze_streak_semana")
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.AcUnit,
-                contentDescription = null,
-                tint = if (canFreezeStreak) eqColors.accentPrimary else eqColors.textTertiary,
-                modifier = Modifier.size(15.dp)
-              )
-              Spacer(modifier = Modifier.width(5.dp))
-              Text(
-                text = "Congelar",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-              )
-            }
-          }
-        }
-      }
-    }
-
-    // Meta del mes editable
-    item(key = "plan_monthly_goal") {
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = eqColors.surfaceCard,
-        border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-          ) {
-            Box(
-              modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(eqColors.surfaceVariant),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Flag,
-                contentDescription = null,
-                tint = eqColors.accentPrimary,
-                modifier = Modifier.size(18.dp)
-              )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-              Text(
-                text = "META DEL MES",
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.6.sp
-                ),
-                color = eqColors.textTertiary
-              )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = userProfile.monthlyGoal.ifBlank { "Quiero ser mi mejor versión" },
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = eqColors.textPrimary
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.width(10.dp))
-
-          Surface(
-            onClick = onEditGoal,
-            interactionSource = editGoalInteraction,
-            shape = RoundedCornerShape(50),
-            color = eqColors.surfaceVariant,
-            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .bouncyScale(editGoalInteraction, scaleDown = 0.93f)
-              .testTag("btn_plan_edit_goal")
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = "Editar meta",
-                tint = eqColors.textPrimary,
-                modifier = Modifier.size(14.dp)
-              )
-              Spacer(modifier = Modifier.width(5.dp))
-              Text(
-                text = "Editar",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = eqColors.textPrimary
-              )
-            }
-          }
-        }
-      }
-    }
-
-    // Recordatorios amables y Guardián de racha (WorkManager)
-    item(key = "plan_notifications_settings") {
-      NotificationsSettingsCard(
-        prefs = notificationPrefs,
-        activeStreakDays = userProfile.activeStreakDays,
-        totalExp = userProfile.exp,
-        isFrozenToday = isFrozenToday,
-        freezeMessage = freezeMessage,
-        onUpdatePrefs = onUpdateNotificationPrefs,
-        onFreezeStreak = onFreezeStreak
-      )
-    }
-
-    // Reto de la semana aceptado (si el usuario lo añadió desde Explorar)
-    if (acceptedWeeklyChallenge != null) {
-      item(key = "plan_accepted_weekly_header") {
-        Text(
-          text = "Reto de la semana en curso",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = eqColors.textPrimary,
-          modifier = Modifier.padding(top = 4.dp)
-        )
-      }
-      item(key = "plan_accepted_weekly_card") {
-        CompactMissionCard(
-          mission = acceptedWeeklyChallenge,
-          onContinue = { onViewMissionDetails(acceptedWeeklyChallenge) }
-        )
-      }
-    }
-
-    // Sección: Tus Hábitos y Misiones Personalizadas
-    item(key = "plan_custom_header") {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = "Tus hábitos y misiones",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = eqColors.textPrimary
-        )
-        Text(
-          text = "${customAndHabitMissions.size}",
-          style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontFeatureSettings = "tnum"
-          ),
-          color = eqColors.textTertiary
-        )
-      }
-    }
-
-    if (customAndHabitMissions.isEmpty()) {
-      item(key = "plan_custom_empty") {
-        val emptyCreateInteraction = rememberBounceInteractionSource()
-        Surface(
-          shape = RoundedCornerShape(22.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("plan_custom_empty_card")
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-          ) {
-            Box(
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(eqColors.surfaceVariant)
-                .border(0.8.dp, eqColors.hairlineBorder, CircleShape),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.EventRepeat,
-                contentDescription = null,
-                tint = eqColors.accentPrimary,
-                modifier = Modifier.size(22.dp)
-              )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-              text = "Tu rutina semanal empieza aquí",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = eqColors.textPrimary,
-              textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = "Diseña un hábito diario o en días específicos para llenar tu calendario de puntos con acciones reales.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = eqColors.textSecondary,
-              textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-              onClick = onOpenCreateMission,
-              interactionSource = emptyCreateInteraction,
-              shape = RoundedCornerShape(50),
-              colors = ButtonDefaults.buttonColors(
-                containerColor = eqColors.ctaPill,
-                contentColor = eqColors.onCtaPill
-              ),
-              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-              contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-              modifier = Modifier
-                .height(48.dp)
-                .bouncyScale(emptyCreateInteraction, scaleDown = 0.94f)
-                .testTag("btn_plan_empty_create")
-            ) {
-              Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = "Crear mi primer hábito",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-              )
-            }
-          }
-        }
-      }
-    } else {
-      itemsIndexed(customAndHabitMissions, key = { idx, it -> "plan_custom_${idx}_${it.id}" }) { _, mission ->
-        CompactMissionCard(
-          mission = mission,
-          onContinue = { onViewMissionDetails(mission) }
-        )
-      }
-    }
-
-    // Sección: Enfoque Prioritario de Hoy
-    item(key = "plan_priority_header") {
-      val focusDim = DimensionsProvider.dimensions.getOrNull(lowestDimIndex)
-      Column(modifier = Modifier.padding(top = 6.dp)) {
-        Text(
-          text = "Plan recomendado · ${focusDim?.title ?: "Equilibrio"}",
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = eqColors.textPrimary
-        )
-        Text(
-          text = "Actividades seleccionadas según tu puntaje real de los últimos 14 días.",
-          style = MaterialTheme.typography.bodySmall,
-          color = eqColors.textSecondary
-        )
-      }
-    }
-
-    itemsIndexed(priorityPlanMissions, key = { idx, it -> "plan_prio_${idx}_${it.id}" }) { _, mission ->
-      CompactMissionCard(
-        mission = mission,
-        onContinue = { onViewMissionDetails(mission) }
-      )
-    }
-
-    // Sección: Tus reflexiones (Diario cronológico inverso editable)
-    item(key = "plan_reflections_header") {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(top = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Tus reflexiones",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = eqColors.textPrimary
-          )
-          Text(
-            text = "Toca una nota para editar tu valoración o aprendizaje",
-            style = MaterialTheme.typography.bodySmall,
-            color = eqColors.textSecondary
-          )
-        }
-        if (reflectionEntries.isNotEmpty()) {
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = eqColors.surfaceVariant,
-            border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
-          ) {
-            Text(
-              text = "${reflectionEntries.size}",
-              style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-              ),
-              color = eqColors.accentText,
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-            )
-          }
-        }
-      }
-    }
-
-    if (reflectionEntries.isEmpty()) {
-      item(key = "plan_reflections_empty") {
-        EmptyReflectionsCard()
-      }
-    } else {
-      itemsIndexed(reflectionEntries, key = { idx, it -> "refl_${idx}_${it.id}_${it.missionId}_${it.date}" }) { _, record ->
-        ReflectionDiaryEntryCard(
-          record = record,
-          mission = onResolveMissionById(record.missionId),
-          onEditReflection = onEditReflection
-        )
-      }
-    }
 
       item(key = "plan_bottom_space") {
         Spacer(modifier = Modifier.navigationBarsPadding().height(8.dp))
       }
     }
 
-    // Hero colapsable de árbol único (SOLO título "Tu semana" y botón "Nuevo")
+    // Hero colapsable de árbol único (SOLO título "Tu semana" y botón "Nuevo") con blur Haze
     val animatedHeroHeight = lerp(expandedHeroHeight, compactHeroHeight, p)
     val heroBlurStyle = HazeStyle(
       backgroundColor = eqColors.canvasBackground.copy(alpha = 0.78f * p),
@@ -1034,8 +1015,15 @@ fun PlanSection(
   }
 }
 
+/**
+ * Celda de punto del calendario de 5 semanas con pop escalonado de 20ms.
+ */
 @Composable
-private fun DotMatrixDayCell(day: DayActivitySummary) {
+private fun DotMatrixDayCell(
+  day: DayActivitySummary,
+  staggerIndex: Int,
+  animScale: Float
+) {
   val eqColors = MaterialTheme.equilibrioColors
   val dotSize = if (day.isToday) 14.dp else 12.dp
   val dotColor = when {
@@ -1045,8 +1033,27 @@ private fun DotMatrixDayCell(day: DayActivitySummary) {
     else -> eqColors.surfaceVariant
   }
 
+  var isPopped by remember { mutableStateOf(animScale <= 0f) }
+  LaunchedEffect(staggerIndex, animScale) {
+    if (animScale > 0f) {
+      delay((staggerIndex * 20 * animScale).toLong().coerceAtLeast(0L))
+      isPopped = true
+    }
+  }
+
+  val popScale by animateFloatAsState(
+    targetValue = if (isPopped) 1f else 0f,
+    animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
+    label = "dot_pop_$staggerIndex"
+  )
+
   Box(
-    modifier = Modifier.size(22.dp),
+    modifier = Modifier
+      .size(22.dp)
+      .graphicsLayer {
+        scaleX = popScale
+        scaleY = popScale
+      },
     contentAlignment = Alignment.Center
   ) {
     if (day.isToday) {
@@ -1075,7 +1082,7 @@ private fun DotMatrixDayCell(day: DayActivitySummary) {
 
 @Composable
 private fun DotLegendItem(
-  dotColor: androidx.compose.ui.graphics.Color,
+  dotColor: Color,
   label: String
 ) {
   val eqColors = MaterialTheme.equilibrioColors
