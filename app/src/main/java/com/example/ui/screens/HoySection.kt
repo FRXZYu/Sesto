@@ -209,7 +209,7 @@ fun HoySection(
 
   var phraseIndex by remember { mutableIntStateOf(0) }
   var phraseRefreshCount by remember { mutableIntStateOf(0) }
-  val phrases = remember(report.wisdomQuote, report.wisdomAuthor, priorityDim.title, userProfile.monthlyGoal) {
+  val phrases = remember(report.wisdomQuote, report.wisdomAuthor, priorityDim.title) {
     listOf(
       CalmPhrase(
         quote = "Foco sugerido hoy: ${priorityDim.title}. Un paso breve suma a tu hexágono.",
@@ -218,10 +218,6 @@ fun HoySection(
       CalmPhrase(
         quote = report.wisdomQuote,
         author = report.wisdomAuthor
-      ),
-      CalmPhrase(
-        quote = userProfile.monthlyGoal.ifBlank { "Paso a paso se construye la armonía diaria." },
-        author = "Tu meta del mes"
       ),
       CalmPhrase(
         quote = "La constancia tranquila vence a cualquier esfuerzo extremo de un solo día.",

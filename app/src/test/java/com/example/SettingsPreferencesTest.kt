@@ -12,6 +12,7 @@ import com.example.data.db.AppDatabase
 import com.example.domain.CompletionRecord
 import com.example.domain.DayKey
 import com.example.ui.screens.SettingsSection
+import com.example.ui.screens.SettingsSheet
 import com.example.ui.screens.WeeklyCalendarStripBuilder
 import com.example.widget.EquilibrioWidgetCalculator
 import java.util.Calendar
@@ -189,7 +190,8 @@ class SettingsPreferencesTest {
   }
 
   @Test
-  fun `settings screen exposes exactly 6 distinct sections`() {
-    assertEquals(6, SettingsSection.entries.size)
+  fun `settings screen exposes 4 full sections and 3 bottom sheets`() {
+    assertEquals(4, SettingsSection.entries.size)
+    assertEquals(3, SettingsSheet.entries.size)
   }
 }

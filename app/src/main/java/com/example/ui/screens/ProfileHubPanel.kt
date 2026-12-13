@@ -9,7 +9,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,11 +32,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
@@ -161,9 +157,9 @@ internal fun ProfileHubPanel(
   appPreferences: AppPreferences,
   notificationPreferences: NotificationPreferences,
   onBack: () -> Unit,
-  onSelectSection: (SettingsSection, highlightUpdates: Boolean) -> Unit,
-  onSaveProfileInline: (name: String, goal: String) -> Unit,
-  onOpenEditMonthlyGoal: () -> Unit,
+  onSelectSection: (SettingsSection) -> Unit,
+  onOpenSheet: (SettingsSheet) -> Unit,
+  onSaveProfileInline: (name: String) -> Unit,
   onSignOut: (() -> Unit)?,
   sharedTransitionScope: SharedTransitionScope? = null,
   animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -186,19 +182,18 @@ internal fun ProfileHubPanel(
   }
   var isEditingCard by remember { mutableStateOf(false) }
   var draftName by remember(userProfile.name) { mutableStateOf(userProfile.name) }
-  var draftGoal by remember(userProfile.monthlyGoal) { mutableStateOf(userProfile.monthlyGoal) }
   var imageLoadFailed by remember(resolvedPhotoUri) { mutableStateOf(false) }
 
-  // Animación de entrada de la tarjeta (1.04 -> 1 + fade) y textos escalonados 40ms
+  // Animación de entrada de la tarjeta y nombre
   val cardEntryAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
   val nameRevealAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
-  val metaRevealAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
+  val controlsRevealAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
 
   LaunchedEffect(animScale) {
     if (animScale <= 0f) {
       cardEntryAnim.snapTo(1f)
       nameRevealAnim.snapTo(1f)
-      metaRevealAnim.snapTo(1f)
+      controlsRevealAnim.snapTo(1f)
     } else {
       val entrySpec = equilibrioSpring<Float>(animScale, dampingRatio = 0.8f, stiffness = 380f)
       launch { cardEntryAnim.animateTo(1f, entrySpec) }
@@ -208,7 +203,7 @@ internal fun ProfileHubPanel(
       }
       launch {
         delay(80L)
-        metaRevealAnim.animateTo(1f, entrySpec)
+        controlsRevealAnim.animateTo(1f, entrySpec)
       }
     }
   }
@@ -289,7 +284,7 @@ internal fun ProfileHubPanel(
       .fillMaxSize()
       .background(eqColors.canvasBackground)
   ) {
-    val cardWidth = (maxWidth - 40.dp).coerceIn(220.dp, 460.dp)
+    val cardWidth = (maxWidth - 32.dp).coerceIn(220.dp, 460.dp)
     val cardHeight = cardWidth * 1.25f // Relación 4:5 a lo ancho del contenedor
     val expandedTopOffset = 58.dp
     val compactHeroHeight = 64.dp
@@ -333,7 +328,7 @@ internal fun ProfileHubPanel(
       )
     }
 
-    // 1. Contenido desplazable (opciones y acciones rápidas)
+    // 1. Contenido desplazable: TU CUENTA, TU RITMO, LA APP + Cerrar sesión discreto
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -343,7 +338,7 @@ internal fun ProfileHubPanel(
         .graphicsLayer {
           translationY = overscrollAnim.value * 0.35f
         }
-        .padding(horizontal = 20.dp)
+        .padding(horizontal = 16.dp)
         .navigationBarsPadding(),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -351,161 +346,114 @@ internal fun ProfileHubPanel(
         modifier = Modifier
           .fillMaxWidth()
           .statusBarsPadding()
-          .height(expandedTopOffset + cardHeight + 16.dp)
+          .height(expandedTopOffset + cardHeight + 24.dp)
       )
 
       Column(
         modifier = Modifier
           .fillMaxWidth()
           .widthIn(max = 600.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(24.dp)
       ) {
-        // Acciones rápidas: Editar perfil, Meta, Apariencia
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          QuickActionPill(
-            icon = Icons.Default.Edit,
-            label = "Editar perfil",
-            onClick = {
-              isEditingCard = true
-              scope.launch { scrollState.animateScrollTo(0) }
-            },
-            modifier = Modifier
-              .weight(1f)
-              .testTag("quick_action_edit_profile")
+        // TU CUENTA: Perfil, Sincronización, Apariencia
+        ProfileOptionGroup(title = "TU CUENTA") {
+          ProfileOptionRow(
+            icon = Icons.Outlined.Person,
+            title = "Perfil",
+            subtitle = "Nombre y foto de perfil",
+            onClick = { onSelectSection(SettingsSection.PROFILE) },
+            testTag = "settings_section_profile"
           )
-          QuickActionPill(
-            icon = Icons.Outlined.Flag,
-            label = "Meta",
-            onClick = onOpenEditMonthlyGoal,
-            modifier = Modifier
-              .weight(1f)
-              .testTag("quick_action_goal")
-          )
-          QuickActionPill(
-            icon = Icons.Outlined.Palette,
-            label = "Apariencia",
-            onClick = { onSelectSection(SettingsSection.APPEARANCE, false) },
-            modifier = Modifier
-              .weight(1f)
-              .testTag("quick_action_appearance")
-          )
-        }
-
-        // Sección 1: Tu cuenta
-        ProfileOptionGroup(title = "Tu cuenta") {
+          HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
           ProfileOptionRow(
             icon = Icons.Outlined.Sync,
             title = "Sincronización",
-            subtitle = appPreferences.accountEmail.ifBlank { "Respaldo en la nube y métodos vinculados" },
-            onClick = { onSelectSection(SettingsSection.SYNC, false) },
+            subtitle = appPreferences.accountEmail.ifBlank { "Respaldo y acceso en la nube" },
+            onClick = { onSelectSection(SettingsSection.SYNC) },
             testTag = "settings_section_sync"
           )
           HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
           ProfileOptionRow(
-            icon = Icons.Outlined.Person,
-            title = "Perfil y meta",
-            subtitle = "${userProfile.zodiacSymbol} ${userProfile.zodiacSign} · Foto, signo y propósito",
-            onClick = { onSelectSection(SettingsSection.PROFILE, false) },
-            testTag = "settings_section_profile"
+            icon = Icons.Outlined.Palette,
+            title = "Apariencia",
+            subtitle = "Tema $themeLabel",
+            onClick = { onOpenSheet(SettingsSheet.APPEARANCE) },
+            testTag = "settings_section_appearance"
           )
         }
 
-        // Sección 2: Tu ritmo
-        ProfileOptionGroup(title = "Tu ritmo") {
+        // TU RITMO: Notificaciones, Hábitos
+        ProfileOptionGroup(title = "TU RITMO") {
           ProfileOptionRow(
             icon = Icons.Outlined.Notifications,
             title = "Notificaciones",
             subtitle = if (notificationPreferences.dailyReminderEnabled) {
-              "Recordatorio diario a las $formattedTime"
+              "Aviso diario a las $formattedTime"
             } else {
-              "Avisos y guardián de racha en pausa"
+              "Avisos en pausa"
             },
-            onClick = { onSelectSection(SettingsSection.NOTIFICATIONS, false) },
+            onClick = { onSelectSection(SettingsSection.NOTIFICATIONS) },
             testTag = "settings_section_notifications"
           )
           HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
           ProfileOptionRow(
             icon = Icons.Outlined.EventRepeat,
             title = "Hábitos",
-            subtitle = "${appPreferences.dailyGoalCount}/día · $weekDayLabel · Tema $themeLabel",
-            onClick = { onSelectSection(SettingsSection.HABITS, false) },
+            subtitle = "${appPreferences.dailyGoalCount} al día · Empieza en $weekDayLabel",
+            onClick = { onSelectSection(SettingsSection.HABITS) },
             testTag = "settings_section_habits"
           )
         }
 
-        // Sección 3: La app
-        ProfileOptionGroup(title = "La app") {
+        // LA APP: Actualizaciones, Acerca de
+        ProfileOptionGroup(title = "LA APP") {
           ProfileOptionRow(
             icon = Icons.Outlined.SystemUpdate,
             title = "Actualizaciones",
-            subtitle = "Versión instalada v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            onClick = { onSelectSection(SettingsSection.ABOUT, true) },
+            subtitle = "Versión v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            onClick = { onOpenSheet(SettingsSheet.UPDATES) },
             testTag = "settings_section_updates"
           )
           HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
           ProfileOptionRow(
             icon = Icons.Outlined.FavoriteBorder,
             title = "Acerca de",
-            subtitle = "Dedicatoria especial e información",
-            onClick = { onSelectSection(SettingsSection.ABOUT, false) },
+            subtitle = "Dedicatoria e información",
+            onClick = { onOpenSheet(SettingsSheet.ABOUT) },
             testTag = "settings_section_about"
           )
         }
 
-        // Cerrar sesión al final en texto destructivo
+        // Cerrar sesión como texto discreto al final
         if (onSignOut != null) {
           var isSigningOut by remember { mutableStateOf(false) }
-          val signOutInteraction = rememberBounceInteractionSource()
-          Surface(
-            onClick = {
-              if (!isSigningOut) {
-                isSigningOut = true
-                onSignOut()
-              }
-            },
-            enabled = !isSigningOut,
-            interactionSource = signOutInteraction,
-            shape = RoundedCornerShape(20.dp),
-            color = eqColors.surfaceCard,
-            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(64.dp)
-              .bouncyScale(
-                interactionSource = signOutInteraction,
-                scaleDown = 0.96f,
-                dampingRatio = 0.6f,
-                stiffness = 350f
-              )
-              .testTag("btn_sign_out")
+          Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
           ) {
-            Row(
+            TextButton(
+              onClick = {
+                if (!isSigningOut) {
+                  isSigningOut = true
+                  onSignOut()
+                }
+              },
+              enabled = !isSigningOut,
+              contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
               modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.Center
+                .minimumInteractiveComponentSize()
+                .testTag("btn_sign_out")
             ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Logout,
-                contentDescription = null,
-                tint = eqColors.alertText,
-                modifier = Modifier.size(20.dp)
-              )
-              Spacer(modifier = Modifier.width(10.dp))
               Text(
                 text = "Cerrar sesión",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = eqColors.alertText
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = eqColors.alertText.copy(alpha = 0.88f)
               )
             }
           }
         }
 
-        Spacer(modifier = Modifier.height(140.dp))
+        Spacer(modifier = Modifier.height(120.dp))
       }
     }
 
@@ -523,7 +471,6 @@ internal fun ProfileHubPanel(
         .align(Alignment.TopCenter)
         .fillMaxWidth()
     ) {
-      // Fondo del header sticky con alpha controlada por scroll en graphicsLayer
       Box(
         modifier = Modifier
           .matchParentSize()
@@ -683,9 +630,9 @@ internal fun ProfileHubPanel(
             Brush.verticalGradient(
               colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.40f to Color.Transparent,
-                0.66f to eqColors.heroSurface.copy(alpha = 0.56f),
-                0.85f to eqColors.heroSurface.copy(alpha = 0.88f),
+                0.42f to Color.Transparent,
+                0.68f to eqColors.heroSurface.copy(alpha = 0.56f),
+                0.86f to eqColors.heroSurface.copy(alpha = 0.88f),
                 1.0f to eqColors.heroSurface.copy(alpha = 0.96f)
               )
             )
@@ -707,7 +654,7 @@ internal fun ProfileHubPanel(
           .padding(12.dp)
           .graphicsLayer {
             val p = (scrollState.value / collapseRangePx).coerceIn(0f, 1f)
-            val reveal = metaRevealAnim.value.coerceIn(0f, 1f)
+            val reveal = controlsRevealAnim.value.coerceIn(0f, 1f)
             alpha = ((1f - p * 2.4f).coerceIn(0f, 1f)) * reveal
             val s = lerp(0.92f, 1f, reveal)
             scaleX = s
@@ -730,11 +677,9 @@ internal fun ProfileHubPanel(
               onClick = {
                 if (isEditingCard) {
                   draftName = userProfile.name
-                  draftGoal = userProfile.monthlyGoal
                   isEditingCard = false
                 } else {
                   draftName = userProfile.name
-                  draftGoal = userProfile.monthlyGoal
                   isEditingCard = true
                 }
               }
@@ -765,7 +710,7 @@ internal fun ProfileHubPanel(
         }
       }
 
-      // Contenido inferior izquierdo: Nombre (Playfair grande) + Chip de meta / Campos inline editables
+      // Contenido inferior izquierdo: Nombre (Playfair grande) o campo editable inline
       val textLiftPx = with(density) { 10.dp.toPx() }
       Column(
         modifier = Modifier
@@ -775,7 +720,7 @@ internal fun ProfileHubPanel(
             val p = (scrollState.value / collapseRangePx).coerceIn(0f, 1f)
             alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
           }
-          .padding(horizontal = 18.dp, vertical = 18.dp)
+          .padding(horizontal = 20.dp, vertical = 20.dp)
           .animateContentSize(
             animationSpec = equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
           ),
@@ -787,8 +732,8 @@ internal fun ProfileHubPanel(
             text = userProfile.name.ifBlank { "Equilibrio" },
             style = MaterialTheme.typography.displayLarge.copy(
               fontFamily = EditorialSerif,
-              fontSize = 30.sp,
-              lineHeight = 35.sp,
+              fontSize = 32.sp,
+              lineHeight = 37.sp,
               fontWeight = FontWeight.Bold
             ),
             color = eqColors.onHeroSurface,
@@ -802,28 +747,6 @@ internal fun ProfileHubPanel(
               }
               .testTag("profile_card_name")
           )
-
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = eqColors.onHeroSurface.copy(alpha = 0.14f),
-            border = BorderStroke(0.8.dp, eqColors.onHeroSurface.copy(alpha = 0.24f)),
-            modifier = Modifier
-              .graphicsLayer {
-                val r = metaRevealAnim.value.coerceIn(0f, 1f)
-                alpha = r
-                translationY = (1f - r) * textLiftPx
-              }
-              .testTag("profile_card_goal_chip")
-          ) {
-            Text(
-              text = "⚑ Meta: ${userProfile.monthlyGoal.ifBlank { "Cuidarme con pasos pequeños" }}",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-              color = eqColors.onHeroSurface,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-            )
-          }
         } else {
           val fieldColors = TextFieldDefaults.colors(
             focusedContainerColor = eqColors.onHeroSurface.copy(alpha = 0.14f),
@@ -849,19 +772,6 @@ internal fun ProfileHubPanel(
               .testTag("input_profile_card_name")
           )
 
-          TextField(
-            value = draftGoal,
-            onValueChange = { draftGoal = it },
-            label = { Text("Meta del mes") },
-            minLines = 1,
-            maxLines = 2,
-            shape = RoundedCornerShape(14.dp),
-            colors = fieldColors,
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("input_profile_card_goal")
-          )
-
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -873,7 +783,6 @@ internal fun ProfileHubPanel(
             TextButton(
               onClick = {
                 draftName = userProfile.name
-                draftGoal = userProfile.monthlyGoal
                 isEditingCard = false
               },
               interactionSource = cancelInteraction,
@@ -897,12 +806,11 @@ internal fun ProfileHubPanel(
             Button(
               onClick = {
                 val finalName = draftName.trim().ifBlank { userProfile.name.ifBlank { "Equilibrio" } }
-                val finalGoal = draftGoal.trim().ifBlank { userProfile.monthlyGoal }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onSaveProfileInline(finalName, finalGoal)
+                onSaveProfileInline(finalName)
                 isEditingCard = false
               },
-              enabled = draftName.isNotBlank() && draftGoal.isNotBlank(),
+              enabled = draftName.isNotBlank(),
               interactionSource = saveInteraction,
               shape = RoundedCornerShape(50),
               elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
@@ -953,53 +861,20 @@ internal fun ProfileHubPanel(
 }
 
 @Composable
-private fun QuickActionPill(
-  icon: ImageVector,
-  label: String,
-  onClick: () -> Unit,
+internal fun SettingsOverlineLabel(
+  text: String,
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val interaction = rememberBounceInteractionSource()
-
-  Surface(
-    onClick = onClick,
-    interactionSource = interaction,
-    shape = RoundedCornerShape(18.dp),
-    color = eqColors.surfaceCard,
-    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-    modifier = modifier
-      .minimumInteractiveComponentSize()
-      .heightIn(min = 52.dp)
-      .bouncyScale(
-        interactionSource = interaction,
-        scaleDown = 0.94f,
-        dampingRatio = 0.6f,
-        stiffness = 350f
-      )
-  ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 8.dp, vertical = 10.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = eqColors.accentPrimary,
-        modifier = Modifier.size(18.dp)
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = eqColors.textPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-    }
-  }
+  Text(
+    text = text.uppercase(Locale.getDefault()),
+    style = MaterialTheme.typography.labelSmall.copy(
+      fontWeight = FontWeight.Bold,
+      letterSpacing = 1.0.sp
+    ),
+    color = eqColors.textTertiary,
+    modifier = modifier.padding(horizontal = 4.dp)
+  )
 }
 
 @Composable
@@ -1012,15 +887,7 @@ private fun ProfileOptionGroup(
     modifier = Modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
-    Text(
-      text = title,
-      style = MaterialTheme.typography.labelLarge.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.4.sp
-      ),
-      color = eqColors.textSecondary,
-      modifier = Modifier.padding(horizontal = 4.dp)
-    )
+    SettingsOverlineLabel(text = title)
     Surface(
       shape = RoundedCornerShape(22.dp),
       color = eqColors.surfaceCard,

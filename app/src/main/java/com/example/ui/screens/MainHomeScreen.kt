@@ -41,18 +41,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.AlertDialog
@@ -61,10 +57,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,8 +93,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.BalanceRepository
@@ -163,10 +154,6 @@ fun MainHomeScreen(
     val clamped = tab.coerceIn(0, 3)
     if (onSelectTab != null) onSelectTab(clamped) else fallbackTab = clamped
   }
-
-  var showEditGoalDialog by remember { mutableStateOf(false) }
-  var editedGoal by remember(userProfile.monthlyGoal) { mutableStateOf(userProfile.monthlyGoal) }
-  var goalChangeReason by remember { mutableStateOf("") }
 
   var isFabExpanded by remember { mutableStateOf(false) }
   var showCreateMissionDialog by remember { mutableStateOf(false) }
@@ -294,7 +281,6 @@ fun MainHomeScreen(
       !showSettingsScreen &&
       pendingHabitToConfirm == null &&
       !showCreateMissionDialog &&
-      !showEditGoalDialog &&
       selectedDimensionForDetail == null &&
       activeDetailMissionId == null &&
       editingReflectionRecord == null
@@ -455,7 +441,6 @@ fun MainHomeScreen(
 
   val eqColors = MaterialTheme.equilibrioColors
   val fabPillInteraction = rememberBounceInteractionSource()
-  val fabGoalPillInteraction = rememberBounceInteractionSource()
 
   val gamificationStats = remember(
     syncedProfile.exp,
@@ -544,9 +529,8 @@ fun MainHomeScreen(
               liveHarmonyPercentage = liveHarmonyPercentage,
               onOpenFullReport = onOpenReport,
               onEditGoal = {
-                editedGoal = syncedProfile.monthlyGoal
-                goalChangeReason = ""
-                showEditGoalDialog = true
+                isFabExpanded = false
+                showSettingsScreen = true
               },
               onOpenSettings = {
                 isFabExpanded = false
@@ -638,11 +622,7 @@ fun MainHomeScreen(
               onOpenCreateMission = {
                 showCreateMissionDialog = true
               },
-              onEditGoal = {
-                editedGoal = syncedProfile.monthlyGoal
-                goalChangeReason = ""
-                showEditGoalDialog = true
-              },
+              onEditGoal = {},
               allCompletions = allCompletions,
               acceptedWeeklyChallenge = acceptedWeeklyChallenge,
               notificationPrefs = notificationPrefs,
@@ -699,52 +679,6 @@ fun MainHomeScreen(
         .padding(bottom = 92.dp, end = 20.dp),
       horizontalAlignment = Alignment.End
     ) {
-      AnimatedVisibility(
-        visible = isFabExpanded,
-        enter = fadeIn(equilibrioTween(180, animScale)) +
-          scaleIn(equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)) +
-          slideInVertically(equilibrioTween(200, animScale)) { it / 2 },
-        exit = fadeOut(equilibrioTween(140, animScale)) + scaleOut(equilibrioTween(140, animScale)) + slideOutVertically { it / 2 }
-      ) {
-        Surface(
-          onClick = {
-            isFabExpanded = false
-            editedGoal = syncedProfile.monthlyGoal
-            goalChangeReason = ""
-            showEditGoalDialog = true
-          },
-          interactionSource = fabGoalPillInteraction,
-          shape = RoundedCornerShape(26.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .padding(bottom = 10.dp)
-            .bouncyScale(fabGoalPillInteraction, scaleDown = 0.92f)
-            .testTag("fab_new_monthly_goal_pill")
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.Flag,
-              contentDescription = null,
-              tint = eqColors.accentPrimary,
-              modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Nueva meta del mes",
-              style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp
-              ),
-              color = eqColors.textPrimary
-            )
-          }
-        }
-      }
-
       AnimatedVisibility(
         visible = isFabExpanded,
         enter = fadeIn(equilibrioTween(180, animScale)) +
@@ -840,8 +774,6 @@ fun MainHomeScreen(
         userProfile = syncedProfile,
         appPreferences = appPrefs,
         notificationPreferences = notificationPrefs,
-        isFrozenToday = isFrozenToday,
-        freezeMessage = freezeFeedbackMessage,
         onBack = { showSettingsScreen = false },
         onUpdateAppPreferences = { updatedPrefs ->
           val dailyCountChanged = updatedPrefs.dailyGoalCount != appPrefs.dailyGoalCount
@@ -866,24 +798,17 @@ fun MainHomeScreen(
             }
           }
         },
-        onFreezeStreak = handleFreezeStreak,
         onUpdateProfileIdentity = { name, zodiacSign, zodiacSymbol ->
           onUpdateProfileIdentity(name, zodiacSign, zodiacSymbol)
         },
         onUpdateProfilePhoto = { newPhotoUri ->
           onUpdateProfilePhoto(newPhotoUri)
         },
-        onOpenEditMonthlyGoal = {
-          editedGoal = syncedProfile.monthlyGoal
-          goalChangeReason = ""
-          showEditGoalDialog = true
-        },
         onShowFeedback = { message ->
           transientToastMessage = message
         },
         onSyncNow = onSyncNow,
         onSignOut = onSignOut,
-        onUpdateGoalWithReason = onUpdateGoalWithReason,
         sharedTransitionScope = sharedTransitionScope,
         settingsAnimatedVisibilityScope = this@AnimatedVisibility
       )
@@ -1128,227 +1053,6 @@ fun MainHomeScreen(
       },
       modifier = Modifier.testTag("dialog_confirm_habit")
     )
-  }
-
-  if (showEditGoalDialog) {
-    val saveGoalInteraction = rememberBounceInteractionSource()
-    val cancelGoalInteraction = rememberBounceInteractionSource()
-    var isSavingGoal by remember(showEditGoalDialog) { mutableStateOf(false) }
-    val quickReasons = listOf(
-      "Cambió mi prioridad",
-      "Hacerla más realista",
-      "Ya logré la anterior"
-    )
-    Dialog(
-      onDismissRequest = { showEditGoalDialog = false },
-      properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(eqColors.scrim)
-          .padding(16.dp),
-        contentAlignment = Alignment.Center
-      ) {
-        Surface(
-          shape = RoundedCornerShape(26.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 520.dp)
-            .heightIn(max = 640.dp)
-            .testTag("edit_goal_dialog")
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 22.dp, vertical = 20.dp)
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-              ) {
-                Box(
-                  modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(eqColors.surfaceVariant),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Flag,
-                    contentDescription = null,
-                    tint = eqColors.accentPrimary,
-                    modifier = Modifier.size(20.dp)
-                  )
-                }
-                Text(
-                  text = "Nueva meta del mes",
-                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                  color = eqColors.textPrimary
-                )
-              }
-
-              IconButton(
-                onClick = { showEditGoalDialog = false },
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .size(40.dp)
-                  .clip(CircleShape)
-                  .background(eqColors.surfaceVariant)
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Close,
-                  contentDescription = "Cerrar",
-                  tint = eqColors.textPrimary,
-                  modifier = Modifier.size(18.dp)
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column(
-              modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-              verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              Text(
-                text = "Ajusta tu propósito mensual y cuéntanos por qué decidiste cambiarlo.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = eqColors.textSecondary
-              )
-              OutlinedTextField(
-                value = editedGoal,
-                onValueChange = { editedGoal = it },
-                label = { Text("Meta del mes") },
-                placeholder = { Text("¿Cuál es tu nuevo propósito?") },
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = eqColors.accentPrimary,
-                  unfocusedBorderColor = eqColors.border,
-                  focusedContainerColor = eqColors.surfaceCard,
-                  unfocusedContainerColor = eqColors.surfaceCard,
-                  focusedTextColor = eqColors.textPrimary,
-                  unfocusedTextColor = eqColors.textPrimary,
-                  focusedLabelColor = eqColors.accentPrimary,
-                  unfocusedLabelColor = eqColors.textSecondary,
-                  focusedPlaceholderColor = eqColors.textTertiary,
-                  unfocusedPlaceholderColor = eqColors.textTertiary,
-                  cursorColor = eqColors.accentPrimary
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("input_monthly_goal")
-              )
-              OutlinedTextField(
-                value = goalChangeReason,
-                onValueChange = { goalChangeReason = it },
-                label = { Text("¿Por qué decidiste cambiarla?") },
-                placeholder = { Text("Ej. Quiero priorizar mi descanso o ajustar el ritmo") },
-                minLines = 2,
-                maxLines = 3,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = eqColors.accentPrimary,
-                  unfocusedBorderColor = eqColors.border,
-                  focusedContainerColor = eqColors.surfaceCard,
-                  unfocusedContainerColor = eqColors.surfaceCard,
-                  focusedTextColor = eqColors.textPrimary,
-                  unfocusedTextColor = eqColors.textPrimary,
-                  focusedLabelColor = eqColors.accentPrimary,
-                  unfocusedLabelColor = eqColors.textSecondary,
-                  focusedPlaceholderColor = eqColors.textTertiary,
-                  unfocusedPlaceholderColor = eqColors.textTertiary,
-                  cursorColor = eqColors.accentPrimary
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("input_monthly_goal_reason")
-              )
-              FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-              ) {
-                quickReasons.forEach { reasonChip ->
-                  val isChosen = goalChangeReason.equals(reasonChip, ignoreCase = true)
-                  val chipInteraction = rememberBounceInteractionSource()
-                  Surface(
-                    onClick = {
-                      goalChangeReason = reasonChip
-                    },
-                    interactionSource = chipInteraction,
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isChosen) eqColors.ctaPill else eqColors.surfaceVariant,
-                    border = BorderStroke(0.8.dp, if (isChosen) eqColors.ctaPill else eqColors.hairlineBorder),
-                    modifier = Modifier.bouncyScale(chipInteraction, scaleDown = 0.92f)
-                  ) {
-                    Text(
-                      text = reasonChip,
-                      style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium
-                      ),
-                      color = if (isChosen) eqColors.onCtaPill else eqColors.textPrimary,
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                  }
-                }
-              }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              TextButton(
-                onClick = { showEditGoalDialog = false },
-                interactionSource = cancelGoalInteraction,
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .bouncyScale(cancelGoalInteraction)
-              ) {
-                Text("Cancelar", color = eqColors.textSecondary)
-              }
-              Button(
-                onClick = {
-                  if (!isSavingGoal && editedGoal.isNotBlank()) {
-                    isSavingGoal = true
-                    onUpdateGoalWithReason(editedGoal.trim(), goalChangeReason.trim())
-                    transientToastMessage = "Meta del mes actualizada"
-                    showEditGoalDialog = false
-                  }
-                },
-                enabled = !isSavingGoal && editedGoal.isNotBlank(),
-                interactionSource = saveGoalInteraction,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = eqColors.ctaPill,
-                  contentColor = eqColors.onCtaPill
-                ),
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .bouncyScale(saveGoalInteraction, scaleDown = 0.92f)
-                  .testTag("btn_save_monthly_goal")
-              ) {
-                Text("Guardar", fontWeight = FontWeight.Bold)
-              }
-            }
-          }
-        }
-      }
-    }
   }
 }
 

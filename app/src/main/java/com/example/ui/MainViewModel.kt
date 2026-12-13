@@ -82,11 +82,6 @@ sealed interface AppScreenState {
     val infoMessage: String? = null
   ) : AppScreenState
 
-  data class BirthDateSelection(
-    val googleName: String,
-    val googleEmail: String
-  ) : AppScreenState
-
   data class NameInput(
     val currentName: String = ""
   ) : AppScreenState
@@ -94,13 +89,6 @@ sealed interface AppScreenState {
   data class ProfilePhoto(
     val name: String,
     val photoUri: String? = null
-  ) : AppScreenState
-
-  data class ZodiacAndGoal(
-    val name: String,
-    val photoUri: String?,
-    val zodiacSign: String = "Aries",
-    val monthlyGoal: String = "Quiero ser mi mejor versión"
   ) : AppScreenState
 
   data class Questionnaire(
@@ -148,10 +136,7 @@ class MainViewModel @JvmOverloads constructor(
   // Track onboarding state in progress
   private var pendingName: String = ""
   private var pendingPhotoUri: String? = null
-  private var pendingZodiacSign: String = "Aries"
-  private var pendingZodiacSymbol: String = "♈"
   private var pendingEmail: String = ""
-  private var pendingBirthDate: String = ""
   private var isSigningOut = false
 
   init {
@@ -270,16 +255,14 @@ class MainViewModel @JvmOverloads constructor(
 
     if (uid == null) {
       pendingEmail = email
+      pendingName = displayName
       pendingPhotoUri = photoUrl
       runCatching {
         repository.saveAccountEmail(email)
         repository.markSignedIn()
       }
 
-      val nextScreen = AppScreenState.BirthDateSelection(
-        googleName = displayName,
-        googleEmail = email
-      )
+      val nextScreen = AppScreenState.NameInput(currentName = displayName)
       showLoadingTransition(
         quote = "Comencemos a trazar tu camino hacia el equilibrio.",
         nextScreen = nextScreen
@@ -312,9 +295,6 @@ class MainViewModel @JvmOverloads constructor(
 
             pendingName = restoredProfile.name
             pendingPhotoUri = restoredProfile.photoUri
-            pendingZodiacSign = restoredProfile.zodiacSign
-            pendingZodiacSymbol = restoredProfile.zodiacSymbol
-            pendingBirthDate = restoredProfile.birthDate
             pendingEmail = repository.readAppPreferences().accountEmail.ifBlank { email }
 
             if (backup.profileCompleted && restoredScores != null && restoredScores.size == 6) {
@@ -329,9 +309,8 @@ class MainViewModel @JvmOverloads constructor(
                 scores = emptyMap()
               )
             } else {
-              _uiState.value = AppScreenState.BirthDateSelection(
-                googleName = restoredProfile.name.ifBlank { displayName },
-                googleEmail = email
+              _uiState.value = AppScreenState.NameInput(
+                currentName = restoredProfile.name.ifBlank { displayName }
               )
             }
           } else {
@@ -339,14 +318,10 @@ class MainViewModel @JvmOverloads constructor(
             pendingEmail = email
             pendingName = displayName
             pendingPhotoUri = photoUrl
-            pendingBirthDate = ""
             repository.saveAccountEmail(email)
             repository.markSignedIn()
 
-            val nextScreen = AppScreenState.BirthDateSelection(
-              googleName = displayName,
-              googleEmail = email
-            )
+            val nextScreen = AppScreenState.NameInput(currentName = displayName)
             showLoadingTransition(
               quote = "Comencemos a trazar tu camino hacia el equilibrio.",
               nextScreen = nextScreen
@@ -372,21 +347,6 @@ class MainViewModel @JvmOverloads constructor(
     }
   }
 
-  fun onBirthDateSubmitted(day: Int, month: Int, year: Int, zodiacSign: String, zodiacSymbol: String, googleName: String) {
-    val safeDay = day.coerceIn(1, 31)
-    val safeMonth = month.coerceIn(1, 12)
-    val safeYear = year.coerceIn(1900, 2100)
-    pendingBirthDate = String.format(Locale.US, "%02d/%02d/%04d", safeDay, safeMonth, safeYear)
-    pendingZodiacSign = zodiacSign
-    pendingZodiacSymbol = zodiacSymbol
-    pendingName = googleName
-    val nextScreen = AppScreenState.NameInput(currentName = googleName)
-    showLoadingTransition(
-      quote = "Tu signo es $zodiacSign $zodiacSymbol. Ahora confirmemos tu nombre.",
-      nextScreen = nextScreen
-    )
-  }
-
   fun onNameSubmitted(name: String) {
     pendingName = name.trim().ifEmpty { "Kirenia" }
     val nextScreen = AppScreenState.ProfilePhoto(name = pendingName, photoUri = pendingPhotoUri)
@@ -402,27 +362,10 @@ class MainViewModel @JvmOverloads constructor(
 
   fun onPhotoConfirmed(photoUri: String?) {
     pendingPhotoUri = photoUri
-    val nextScreen = AppScreenState.ZodiacAndGoal(
-      name = pendingName,
-      photoUri = pendingPhotoUri,
-      zodiacSign = pendingZodiacSign
-    )
-    showLoadingTransition(
-      quote = "La autenticidad es tu mayor superpoder.",
-      nextScreen = nextScreen
-    )
-  }
-
-  fun onZodiacAndGoalFinished(zodiacSign: String, zodiacSymbol: String, monthlyGoal: String) {
-    pendingZodiacSign = zodiacSign
-    pendingZodiacSymbol = zodiacSymbol
-    val updatedProfile = UserProfile(
-      name = pendingName,
-      photoUri = pendingPhotoUri,
-      zodiacSign = zodiacSign,
-      zodiacSymbol = zodiacSymbol,
-      monthlyGoal = monthlyGoal,
-      birthDate = pendingBirthDate
+    val existing = runCatching { repository.loadProfile() }.getOrNull() ?: UserProfile()
+    val updatedProfile = existing.copy(
+      name = pendingName.trim().ifEmpty { existing.name.ifBlank { "Kirenia" } },
+      photoUri = pendingPhotoUri
     )
     repository.saveProfile(updatedProfile)
     val savedProfile = repository.loadProfile()
@@ -487,10 +430,7 @@ class MainViewModel @JvmOverloads constructor(
         }
         pendingName = ""
         pendingPhotoUri = null
-        pendingZodiacSign = "Aries"
-        pendingZodiacSymbol = "♈"
         pendingEmail = ""
-        pendingBirthDate = ""
         _selectedHomeTab.value = HomeTab.DEFAULT.index
         _uiState.value = AppScreenState.Login()
       } finally {
@@ -697,10 +637,6 @@ class MainViewModel @JvmOverloads constructor(
 
   fun backToNameInput() {
     _uiState.value = AppScreenState.NameInput(currentName = pendingName)
-  }
-
-  fun backToProfilePhoto() {
-    _uiState.value = AppScreenState.ProfilePhoto(name = pendingName, photoUri = pendingPhotoUri)
   }
 
   fun backToHomeFromReport() {

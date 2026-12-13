@@ -145,15 +145,9 @@ class UiFlowCrashReproductionTest {
   }
 
   @Test
-  fun flow3_perfil_y_meta_and_flow4_editar_meta_del_mes_work_end_to_end() {
+  fun flow3_perfil_updates_name_and_hides_goal_and_zodiac() {
     var savedName = ""
-    var savedGoal = ""
-    var savedReason = ""
     setHomeContent(
-      onGoalSaved = { goal, reason ->
-        savedGoal = goal
-        savedReason = reason
-      },
       onIdentitySaved = { name, _, _ ->
         savedName = name
       }
@@ -168,59 +162,72 @@ class UiFlowCrashReproductionTest {
     composeRule.onNodeWithTag("settings_section_profile").performScrollTo().performClick()
     composeRule.waitForIdle()
 
+    assertTrue(composeRule.onAllNodesWithTag("btn_settings_edit_monthly_goal").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Signo zodiacal").fetchSemanticsNodes().isEmpty())
+
     composeRule.onNodeWithTag("input_settings_profile_name").performTextClearance()
     composeRule.onNodeWithTag("input_settings_profile_name").performTextInput("Kirenia G.")
     composeRule.onNodeWithTag("btn_save_profile_identity").performClick()
     composeRule.waitForIdle()
     assertEquals("Kirenia G.", savedName)
-
-    composeRule.onNodeWithTag("btn_settings_edit_monthly_goal").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("edit_goal_dialog").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("input_monthly_goal").performTextClearance()
-    composeRule.onNodeWithTag("input_monthly_goal").performTextInput("Caminar 30 minutos cada día")
-    composeRule.onNodeWithTag("input_monthly_goal_reason").performTextInput("Más energía")
-    composeRule.onNodeWithTag("btn_save_monthly_goal").performClick()
-    composeRule.waitForIdle()
-    assertEquals("Caminar 30 minutos cada día", savedGoal)
-    assertEquals("Más energía", savedReason)
   }
 
   @Test
-  fun flow4b_editar_meta_from_settings_and_fab() {
-    var latestGoal = ""
-    setHomeContent(
-      onGoalSaved = { goal, _ -> latestGoal = goal }
-    )
-    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
-    composeRule.waitForIdle()
-    composeRule.waitUntil(5000) {
-      composeRule.onAllNodesWithTag("settings_section_profile").fetchSemanticsNodes().isNotEmpty()
-    }
-    composeRule.onNodeWithTag("settings_section_profile").performScrollTo().performClick()
-    composeRule.waitForIdle()
+  fun flow4_fab_hides_goal_and_settings_subscreens_and_sheets_match_spec() {
+    setHomeContent(onSignOut = {})
 
-    composeRule.onNodeWithTag("btn_settings_edit_monthly_goal").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("edit_goal_dialog").assertIsDisplayed()
-    composeRule.onNodeWithTag("input_monthly_goal").performTextInput(" extra")
-    composeRule.onNodeWithTag("btn_save_monthly_goal").performClick()
-    composeRule.waitForIdle()
-    assertTrue("Expected '$latestGoal' to contain 'extra'", latestGoal.contains("extra"))
-
-    composeRule.onNodeWithTag("btn_settings_back").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("btn_settings_back").performClick()
-    composeRule.waitForIdle()
-
+    // FAB ya no muestra "Nueva meta del mes"
     composeRule.onNodeWithTag("fab_add_mission").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("fab_new_monthly_goal_pill").performClick()
+    composeRule.onNodeWithTag("fab_mission_pill").assertIsDisplayed()
+    assertTrue(composeRule.onAllNodesWithTag("fab_new_monthly_goal_pill").fetchSemanticsNodes().isEmpty())
+
+    // Abrir Ajustes
+    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("edit_goal_dialog").assertIsDisplayed()
-    composeRule.onNodeWithTag("btn_save_monthly_goal").performClick()
+
+    // Abrir hoja modal de Apariencia
+    composeRule.onNodeWithTag("settings_section_appearance").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("sheet_appearance").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_theme_dark").performClick()
+    composeRule.waitForIdle()
+    composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    composeRule.waitForIdle()
+
+    // Abrir hoja modal de Actualizaciones
+    composeRule.onNodeWithTag("settings_section_updates").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("sheet_updates").assertIsDisplayed()
+    composeRule.onNodeWithTag("card_about_updater").assertIsDisplayed()
+    composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    composeRule.waitForIdle()
+
+    // Abrir hoja modal de Acerca de
+    composeRule.onNodeWithTag("settings_section_about").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("sheet_about").assertIsDisplayed()
+    composeRule.onNodeWithTag("card_about_dedication").assertIsDisplayed()
+    composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    composeRule.waitForIdle()
+
+    // Sincronización: una sola cuenta, sin editar correo duplicado ni cerrar sesión
+    composeRule.onNodeWithTag("settings_section_sync").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("sync_single_account_email").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_sync_now").assertIsDisplayed()
+    assertTrue(composeRule.onAllNodesWithTag("input_sync_email").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithTag("btn_sign_out").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("btn_settings_back").performClick()
+    composeRule.waitForIdle()
+
+    // Notificaciones: sin opción de congelar racha
+    composeRule.onNodeWithTag("settings_section_notifications").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("switch_daily_reminder").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_daily_reminder_time").assertIsDisplayed()
+    composeRule.onNodeWithTag("switch_streak_guardian").assertIsDisplayed()
+    assertTrue(composeRule.onAllNodesWithTag("btn_freeze_streak_guardian").fetchSemanticsNodes().isEmpty())
   }
 
   @Test
@@ -398,7 +405,7 @@ class UiFlowCrashReproductionTest {
   }
 
   @Test
-  fun profile_panel_displays_4_by_5_card_quick_actions_and_grouped_sections() {
+  fun profile_panel_displays_4_by_5_card_and_grouped_sections_without_duplicates() {
     var signedOut = false
     setHomeContent(onSignOut = { signedOut = true })
 
@@ -408,7 +415,7 @@ class UiFlowCrashReproductionTest {
     composeRule.onNodeWithTag("settings_screen_root").assertIsDisplayed()
     composeRule.onNodeWithTag("profile_hero_card").assertIsDisplayed()
     composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
-    composeRule.onNodeWithTag("profile_card_goal_chip").assertIsDisplayed()
+    assertTrue(composeRule.onAllNodesWithTag("profile_card_goal_chip").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("btn_profile_card_edit").assertIsDisplayed()
 
     val cardBounds = composeRule.onNodeWithTag("profile_hero_card").getUnclippedBoundsInRoot()
@@ -417,13 +424,15 @@ class UiFlowCrashReproductionTest {
     val ratio = cardH / cardW
     assertTrue("Expected 4:5 (1.25) profile card aspect ratio, got $ratio", abs(ratio - 1.25f) < 0.05f)
 
-    composeRule.onNodeWithTag("quick_action_edit_profile").assertIsDisplayed()
-    composeRule.onNodeWithTag("quick_action_goal").assertIsDisplayed()
-    composeRule.onNodeWithTag("quick_action_appearance").assertIsDisplayed()
+    assertTrue(composeRule.onAllNodesWithTag("quick_action_edit_profile").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithTag("quick_action_goal").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithTag("quick_action_appearance").fetchSemanticsNodes().isEmpty())
 
-    composeRule.onNodeWithTag("settings_section_sync").assertIsDisplayed()
     composeRule.onNodeWithTag("settings_section_profile").assertIsDisplayed()
-
+    composeRule.onNodeWithTag("settings_section_sync").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_appearance").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_notifications").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_habits").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("settings_section_updates").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("settings_section_about").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("btn_sign_out").performScrollTo().performClick()
@@ -434,9 +443,7 @@ class UiFlowCrashReproductionTest {
   @Test
   fun profile_card_inline_edit_cancel_restores_and_save_persists() {
     var savedName = ""
-    var savedGoal = ""
     setHomeContent(
-      onGoalSaved = { goal, _ -> savedGoal = goal },
       onIdentitySaved = { name, _, _ -> savedName = name }
     )
 
@@ -453,20 +460,17 @@ class UiFlowCrashReproductionTest {
     assertEquals("", savedName)
     composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
 
-    // Guardar persiste nombre + meta y hace transición inversa
-    composeRule.onNodeWithTag("quick_action_edit_profile").performClick()
+    // Guardar persiste nombre y vuelve a la vista normal
+    composeRule.onNodeWithTag("btn_profile_card_edit").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("input_profile_card_name").performTextClearance()
     composeRule.onNodeWithTag("input_profile_card_name").performTextInput("Kirenia Sol")
-    composeRule.onNodeWithTag("input_profile_card_goal").performTextClearance()
-    composeRule.onNodeWithTag("input_profile_card_goal").performTextInput("Respirar con calma")
+    assertTrue(composeRule.onAllNodesWithTag("input_profile_card_goal").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("btn_profile_card_save").performClick()
     composeRule.waitForIdle()
 
     assertEquals("Kirenia Sol", savedName)
-    assertEquals("Respirar con calma", savedGoal)
     composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
-    composeRule.onNodeWithTag("profile_card_goal_chip").assertIsDisplayed()
   }
 
   @Test
@@ -511,13 +515,12 @@ class UiFlowCrashReproductionTest {
     assertTrue(composeRule.onAllNodesWithText("Editar").fetchSemanticsNodes().isEmpty())
     assertTrue(composeRule.onAllNodesWithText("Editando").fetchSemanticsNodes().isEmpty())
 
-    // Nombre y meta en la esquina inferior izquierda dentro de la tarjeta
+    // Nombre en la esquina inferior izquierda dentro de la tarjeta (sin chip de meta)
     val nameBounds = composeRule.onNodeWithTag("profile_card_name").getUnclippedBoundsInRoot()
-    val goalBounds = composeRule.onNodeWithTag("profile_card_goal_chip").getUnclippedBoundsInRoot()
     assertTrue(nameBounds.top.value > cardBounds.top.value + (cardH * 0.45f))
-    assertTrue(goalBounds.bottom.value <= cardBounds.bottom.value)
+    assertTrue(nameBounds.bottom.value <= cardBounds.bottom.value)
     assertTrue(abs((nameBounds.left - cardBounds.left).value) <= 28f)
-    assertTrue(abs((goalBounds.left - cardBounds.left).value) <= 28f)
+    assertTrue(composeRule.onAllNodesWithTag("profile_card_goal_chip").fetchSemanticsNodes().isEmpty())
 
     // Regresar a Hoy deja el avatar exactamente en su posición de origen
     composeRule.onNodeWithTag("btn_settings_back").performClick()

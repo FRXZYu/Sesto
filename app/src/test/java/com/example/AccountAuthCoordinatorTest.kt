@@ -131,21 +131,10 @@ class AccountAuthCoordinatorTest {
   }
 
   @Test
-  fun viewModel_persistsBirthDateAndUpdatesProfilePhotoFromHome() {
+  fun viewModel_persistsNameAndUpdatesProfilePhotoFromHome() {
     val vm = MainViewModel(app, FakeCloudSyncGateway())
 
     vm.onContinueWithGoogle()
-    vm.onLoadingFinished()
-    assertTrue(vm.uiState.value is AppScreenState.BirthDateSelection)
-
-    vm.onBirthDateSubmitted(
-      day = 5,
-      month = 9,
-      year = 1995,
-      zodiacSign = "Virgo",
-      zodiacSymbol = "♍",
-      googleName = "Elena"
-    )
     vm.onLoadingFinished()
     assertTrue(vm.uiState.value is AppScreenState.NameInput)
 
@@ -161,8 +150,6 @@ class AccountAuthCoordinatorTest {
     try {
       vm.onPhotoConfirmed(Uri.fromFile(tempPhoto).toString())
       vm.onLoadingFinished()
-      vm.onZodiacAndGoalFinished("Virgo", "♍", "Priorizar mi descanso")
-      vm.onLoadingFinished()
       assertTrue(vm.uiState.value is AppScreenState.Questionnaire)
 
       for (step in 0 until 6) {
@@ -175,7 +162,7 @@ class AccountAuthCoordinatorTest {
       vm.onLoadingFinished()
 
       val home = vm.uiState.value as AppScreenState.Home
-      assertEquals("05/09/1995", home.userProfile.birthDate)
+      assertEquals("Elena", home.userProfile.name)
       assertNotNull(home.userProfile.photoUri)
 
       // Actualiza la foto directamente desde Home/Ajustes

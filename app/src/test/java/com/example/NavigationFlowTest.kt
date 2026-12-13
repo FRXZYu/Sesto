@@ -88,31 +88,23 @@ class NavigationFlowTest {
   }
 
   @Test
-  fun `fresh app starts on Login and transitions through BirthDate then Name then Photo then Zodiac then Questionnaire then Report then Home`() {
+  fun `fresh app starts on Login and transitions through Name then Photo then Questionnaire then Report then Home`() {
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     assertTrue(viewModel.uiState.value is AppScreenState.Login)
 
-    // 1. Login with Google (new user)
+    // 1. Login with Google (new user) -> NameInput
     viewModel.onContinueWithGoogle()
     val afterLogin = viewModel.uiState.value as AppScreenState.Loading
-    assertTrue(afterLogin.nextScreen is AppScreenState.BirthDateSelection)
-    viewModel.onLoadingFinished()
-    assertTrue(viewModel.uiState.value is AppScreenState.BirthDateSelection)
-
-    // 2. Birth date selection -> NameInput -> ProfilePhoto -> ZodiacAndGoal
-    viewModel.onBirthDateSubmitted(15, 6, 1998, "Géminis", "♊", "Sofía")
+    assertTrue(afterLogin.nextScreen is AppScreenState.NameInput)
     viewModel.onLoadingFinished()
     assertTrue(viewModel.uiState.value is AppScreenState.NameInput)
 
+    // 2. NameInput -> ProfilePhoto -> Questionnaire
     viewModel.onNameSubmitted("Sofía")
     viewModel.onLoadingFinished()
     assertTrue(viewModel.uiState.value is AppScreenState.ProfilePhoto)
 
     viewModel.onPhotoConfirmed(null)
-    viewModel.onLoadingFinished()
-    assertTrue(viewModel.uiState.value is AppScreenState.ZodiacAndGoal)
-
-    viewModel.onZodiacAndGoalFinished("Leo", "♌", "Dormir 8 horas")
     val afterProfile = viewModel.uiState.value as AppScreenState.Loading
     assertTrue(afterProfile.nextScreen is AppScreenState.Questionnaire)
     viewModel.onLoadingFinished()
@@ -259,7 +251,7 @@ class NavigationFlowTest {
   }
 
   @Test
-  fun `new authenticated user without cloud backup goes to BirthDateSelection`() = runBlocking {
+  fun `new authenticated user without cloud backup goes to NameInput`() = runBlocking {
     val fakeCloud = FakeCloudSyncGateway(
       uid = "new_user_uid",
       displayName = "Kirenia Gutierrez",
@@ -274,9 +266,8 @@ class NavigationFlowTest {
       viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
     }
     val loading = state as AppScreenState.Loading
-    val birthDate = loading.nextScreen as AppScreenState.BirthDateSelection
-    assertEquals("Kirenia Gutierrez", birthDate.googleName)
-    assertEquals("nueva@gmail.com", birthDate.googleEmail)
+    val nameInput = loading.nextScreen as AppScreenState.NameInput
+    assertEquals("Kirenia Gutierrez", nameInput.currentName)
   }
 
   @Test
@@ -396,9 +387,8 @@ class NavigationFlowTest {
       newViewModel.uiState.first { it !is AppScreenState.EmailAuth || !it.isRestoring }
     }
     val loading = nextState as AppScreenState.Loading
-    val birthDate = loading.nextScreen as AppScreenState.BirthDateSelection
-    assertEquals("Carlos", birthDate.googleName)
-    assertEquals("carlos@ejemplo.com", birthDate.googleEmail)
+    val nameInput = loading.nextScreen as AppScreenState.NameInput
+    assertEquals("Carlos", nameInput.currentName)
   }
 
   @Test

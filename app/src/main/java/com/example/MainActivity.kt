@@ -29,7 +29,6 @@ import com.example.data.BalanceRepository
 import com.example.ui.AppScreenState
 import com.example.ui.HomeTab
 import com.example.ui.MainViewModel
-import com.example.ui.screens.BirthDateScreen
 import com.example.ui.screens.EmailAuthScreen
 import com.example.ui.screens.LoadingScreen
 import com.example.ui.screens.LoginScreen
@@ -39,7 +38,6 @@ import com.example.ui.screens.ProfilePhotoScreen
 import com.example.ui.screens.QuestionnaireScreen
 import com.example.ui.screens.ReportScreen
 import com.example.ui.screens.TransitionScreen
-import com.example.ui.screens.ZodiacAndGoalScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.EquilibrioWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -167,19 +165,6 @@ fun EquilibrioApp(viewModel: MainViewModel) {
         )
       }
 
-      is AppScreenState.BirthDateSelection -> {
-        BackHandler {
-          // Stay or handle back
-        }
-        BirthDateScreen(
-          googleName = state.googleName,
-          googleEmail = state.googleEmail,
-          onBirthDateSubmitted = { day, month, year, zodiacSign, zodiacSymbol ->
-            viewModel.onBirthDateSubmitted(day, month, year, zodiacSign, zodiacSymbol, state.googleName)
-          }
-        )
-      }
-
       is AppScreenState.Questionnaire -> {
         BackHandler(enabled = state.currentStep > 0) {
           viewModel.previousQuestion()
@@ -275,20 +260,6 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           },
           onContinue = { uri ->
             viewModel.onPhotoConfirmed(uri)
-          }
-        )
-      }
-
-      is AppScreenState.ZodiacAndGoal -> {
-        BackHandler {
-          viewModel.backToProfilePhoto()
-        }
-
-        ZodiacAndGoalScreen(
-          initialZodiac = state.zodiacSign,
-          initialGoal = state.monthlyGoal,
-          onFinished = { zodiacSign, zodiacSymbol, monthlyGoal ->
-            viewModel.onZodiacAndGoalFinished(zodiacSign, zodiacSymbol, monthlyGoal)
           }
         )
       }

@@ -4,13 +4,12 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Schedule
@@ -40,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,9 +49,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.NotificationPreferences
@@ -70,15 +71,11 @@ private enum class PendingNotificationAction {
 @Composable
 fun NotificationsSettingsCard(
   prefs: NotificationPreferences,
-  activeStreakDays: Int,
-  totalExp: Int,
-  isFrozenToday: Boolean,
-  freezeMessage: String?,
   onUpdatePrefs: (NotificationPreferences) -> Unit,
-  onFreezeStreak: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  val haptic = LocalHapticFeedback.current
   var hasPermission by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
   var showPermissionSheet by remember { mutableStateOf(false) }
   var showTimePicker by remember { mutableStateOf(false) }
@@ -132,251 +129,214 @@ fun NotificationsSettingsCard(
   }
 
   val eqColors = MaterialTheme.equilibrioColors
-  val canFreezeStreak = activeStreakDays >= 2 && totalExp >= 100
-  var freezePending by remember(isFrozenToday, freezeMessage) { mutableStateOf(false) }
   val timeInteraction = rememberBounceInteractionSource()
-  val freezeInteraction = rememberBounceInteractionSource()
   val formattedTime = String.format(Locale.US, "%02d:%02d", prefs.dailyReminderHour, prefs.dailyReminderMinute)
+  val switchColors = SwitchDefaults.colors(
+    checkedThumbColor = eqColors.onAccentPrimary,
+    checkedTrackColor = eqColors.accentPrimary,
+    checkedBorderColor = Color.Transparent,
+    uncheckedThumbColor = eqColors.textSecondary,
+    uncheckedTrackColor = eqColors.surfaceVariant,
+    uncheckedBorderColor = Color.Transparent
+  )
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(22.dp),
     color = eqColors.surfaceCard,
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = modifier
       .fillMaxWidth()
       .testTag("card_plan_notifications")
   ) {
-    Column(modifier = Modifier.padding(18.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      // 1. Recordatorio diario
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(64.dp)
+          .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
           Box(
             modifier = Modifier
-              .size(34.dp)
+              .size(38.dp)
               .clip(CircleShape)
-              .background(eqColors.accentPrimary.copy(alpha = 0.08f)),
+              .background(eqColors.surfaceVariant),
             contentAlignment = Alignment.Center
           ) {
             Icon(
               imageVector = Icons.Outlined.Notifications,
               contentDescription = null,
               tint = eqColors.accentPrimary,
-              modifier = Modifier.size(18.dp)
+              modifier = Modifier.size(19.dp)
             )
           }
-          Spacer(modifier = Modifier.width(10.dp))
-          Column {
+          Spacer(modifier = Modifier.width(12.dp))
+          Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Recordatorios amables",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-              color = eqColors.textPrimary
+              text = "Recordatorio diario",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = eqColors.textPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
             )
             Text(
-              text = "Te avisamos una vez al día, sin spam",
-              style = MaterialTheme.typography.labelSmall,
-              color = eqColors.textSecondary
+              text = "Un aviso al día si tienes acciones pendientes",
+              style = MaterialTheme.typography.bodySmall,
+              color = eqColors.textSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
             )
           }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      // a) Recordatorio diario con hora configurable (default 20:00)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Recordatorio diario",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = eqColors.textPrimary
-          )
-          Text(
-            text = "Tu momento de equilibrio con acciones pendientes",
-            style = MaterialTheme.typography.bodySmall,
-            color = eqColors.textSecondary
-          )
         }
         Spacer(modifier = Modifier.width(8.dp))
         Switch(
           checked = prefs.dailyReminderEnabled,
           onCheckedChange = { enabled ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (enabled) {
               requestWithGentleContext(PendingNotificationAction.ENABLE_DAILY)
             } else {
               onUpdatePrefs(prefs.copy(dailyReminderEnabled = false))
             }
           },
-          colors = SwitchDefaults.colors(
-            checkedThumbColor = eqColors.onAccentPrimary,
-            checkedTrackColor = eqColors.accentPrimary,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = eqColors.textSecondary,
-            uncheckedTrackColor = eqColors.surfaceVariant,
-            uncheckedBorderColor = Color.Transparent
-          ),
+          colors = switchColors,
           modifier = Modifier.testTag("switch_daily_reminder")
         )
       }
 
-      Spacer(modifier = Modifier.height(8.dp))
+      HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
 
-      Surface(
-        onClick = { showTimePicker = true },
-        interactionSource = timeInteraction,
-        shape = RoundedCornerShape(12.dp),
-        color = eqColors.surfaceVariant,
+      // 2. Hora del recordatorio
+      Row(
         modifier = Modifier
-          .minimumInteractiveComponentSize()
-          .bouncyScale(timeInteraction, scaleDown = 0.94f)
-          .testTag("btn_daily_reminder_time")
+          .fillMaxWidth()
+          .height(64.dp)
+          .bouncyScale(timeInteraction, scaleDown = 0.98f)
+          .clickable(
+            interactionSource = timeInteraction,
+            indication = null,
+            onClick = { showTimePicker = true }
+          )
+          .padding(horizontal = 16.dp)
+          .testTag("btn_daily_reminder_time"),
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically
+        Box(
+          modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(eqColors.surfaceVariant),
+          contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.Outlined.Schedule,
             contentDescription = "Elegir hora del recordatorio",
             tint = eqColors.accentPrimary,
-            modifier = Modifier.size(16.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "Hora elegida: $formattedTime",
-            style = MaterialTheme.typography.labelMedium.copy(
-              fontWeight = FontWeight.Bold,
-              fontFeatureSettings = "tnum"
-            ),
-            color = eqColors.accentPrimary
+            modifier = Modifier.size(19.dp)
           )
         }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Hora del aviso",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = eqColors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "Toca para ajustar la hora",
+            style = MaterialTheme.typography.bodySmall,
+            color = eqColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = formattedTime,
+          style = MaterialTheme.typography.titleMedium.copy(
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum"
+          ),
+          color = eqColors.accentText
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+          imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+          contentDescription = null,
+          tint = eqColors.textTertiary,
+          modifier = Modifier.size(20.dp)
+        )
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
-      HorizontalDivider(color = eqColors.surfaceVariant)
-      Spacer(modifier = Modifier.height(12.dp))
+      HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
 
-      // b) Guardián de racha (>21:00 si no se completó nada hoy y racha >= 2)
+      // 3. Guardián de racha
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(64.dp)
+          .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Box(
+            modifier = Modifier
+              .size(38.dp)
+              .clip(CircleShape)
+              .background(eqColors.surfaceVariant),
+            contentAlignment = Alignment.Center
+          ) {
             Icon(
               imageVector = Icons.Outlined.Shield,
               contentDescription = null,
               tint = eqColors.accentPrimary,
-              modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-              text = "Guardián de racha",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-              color = eqColors.textPrimary
+              modifier = Modifier.size(19.dp)
             )
           }
-          Text(
-            text = "Solo tras las 21:00 si tienes racha ≥ 2 días y hoy no registraste acciones",
-            style = MaterialTheme.typography.bodySmall,
-            color = eqColors.textSecondary
-          )
+          Spacer(modifier = Modifier.width(12.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Guardián de racha",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = eqColors.textPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = "Tras las 21:00 si tienes racha ≥ 2 días",
+              style = MaterialTheme.typography.bodySmall,
+              color = eqColors.textSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
         }
         Spacer(modifier = Modifier.width(8.dp))
         Switch(
           checked = prefs.streakGuardianEnabled,
           onCheckedChange = { enabled ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (enabled) {
               requestWithGentleContext(PendingNotificationAction.ENABLE_GUARDIAN)
             } else {
               onUpdatePrefs(prefs.copy(streakGuardianEnabled = false))
             }
           },
-          colors = SwitchDefaults.colors(
-            checkedThumbColor = eqColors.onAccentPrimary,
-            checkedTrackColor = eqColors.accentPrimary,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = eqColors.textSecondary,
-            uncheckedTrackColor = eqColors.surfaceVariant,
-            uncheckedBorderColor = Color.Transparent
-          ),
+          colors = switchColors,
           modifier = Modifier.testTag("switch_streak_guardian")
         )
-      }
-
-      // Opción de congelar racha dentro del Guardián de racha cuando cumple criterios
-      AnimatedVisibility(visible = canFreezeStreak || isFrozenToday || !freezeMessage.isNullOrBlank()) {
-        Column(modifier = Modifier.padding(top = 12.dp)) {
-          if (isFrozenToday) {
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = eqColors.infoContainer,
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("guardian_frozen_banner")
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Icon(
-                  imageVector = Icons.Outlined.AcUnit,
-                  contentDescription = null,
-                  tint = eqColors.infoIcon,
-                  modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                  text = freezeMessage ?: "Racha protegida. Mañana te esperamos",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = eqColors.infoText
-                )
-              }
-            }
-          } else if (canFreezeStreak) {
-            Button(
-              onClick = {
-                if (!freezePending) {
-                  freezePending = true
-                  onFreezeStreak()
-                }
-              },
-              enabled = !freezePending,
-              interactionSource = freezeInteraction,
-              shape = RoundedCornerShape(12.dp),
-              colors = ButtonDefaults.buttonColors(
-                containerColor = eqColors.surfaceVariant,
-                contentColor = eqColors.accentText
-              ),
-              elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .bouncyScale(freezeInteraction, scaleDown = 0.94f)
-                .testTag("btn_freeze_streak_guardian")
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.AcUnit,
-                contentDescription = null,
-                modifier = Modifier.size(17.dp)
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = "Congelar racha (100 EXP)",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-              )
-            }
-          }
-        }
       }
     }
   }
@@ -459,7 +419,7 @@ fun NotificationPermissionModal(
     },
     text = {
       Text(
-        text = "Te avisamos una vez al día, sin spam. Puedes ajustar la hora o apagar cada aviso cuando quieras desde Plan.",
+        text = "Te avisamos una vez al día, sin spam. Puedes ajustar la hora o apagar cada aviso cuando quieras.",
         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
         color = eqColors.textSecondary
       )
@@ -468,10 +428,10 @@ fun NotificationPermissionModal(
       Button(
         onClick = onConfirm,
         interactionSource = confirmInteraction,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(
-          containerColor = eqColors.accentPrimary,
-          contentColor = eqColors.onAccentPrimary
+          containerColor = eqColors.ctaPill,
+          contentColor = eqColors.onCtaPill
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
@@ -550,10 +510,10 @@ private fun ReminderTimePickerDialog(
     confirmButton = {
       Button(
         onClick = { onConfirm(timeState.hour, timeState.minute) },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(
-          containerColor = eqColors.accentPrimary,
-          contentColor = eqColors.onAccentPrimary
+          containerColor = eqColors.ctaPill,
+          contentColor = eqColors.onCtaPill
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
       ) {
