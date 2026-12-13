@@ -5,16 +5,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -80,7 +80,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,6 +88,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,11 +126,13 @@ import com.example.ui.components.formatReadableReflectionDate
 import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.equilibrioColors
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,7 +171,6 @@ fun MainHomeScreen(
   var pendingHabitToConfirm by remember { mutableStateOf<BalanceMission?>(null) }
 
   val context = LocalContext.current
-  val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   val balanceRepository = remember { BalanceRepository(context) }
@@ -450,6 +454,25 @@ fun MainHomeScreen(
   val fabPillInteraction = rememberBounceInteractionSource()
   val fabGoalPillInteraction = rememberBounceInteractionSource()
 
+  val gamificationStats = remember(
+    syncedProfile.exp,
+    syncedProfile.expToday,
+    syncedProfile.completedMissions,
+    syncedProfile.activeStreakDays,
+    todayCompletedIds,
+    savedMissionIds
+  ) {
+    GamificationStats(
+      totalExp = syncedProfile.exp,
+      expToday = syncedProfile.expToday,
+      completedMissionsCount = syncedProfile.completedMissions,
+      activeStreakDays = syncedProfile.activeStreakDays,
+      completedMissionIds = todayCompletedIds,
+      savedMissionIds = savedMissionIds
+    )
+  }
+  val customMissionsCount = remember(allMissions) { allMissions.count { it.isCustom } }
+
   // Lienzo raíz con soporte de blur real nativo en Android 12+ (Haze) y fallback sólido translúcido en API <= 30
   Box(
     modifier = modifier
@@ -464,25 +487,35 @@ fun MainHomeScreen(
     ) {
       AnimatedContent(
         targetState = currentTab,
+        contentKey = { tab -> tab },
         transitionSpec = {
-          val slidePx = with(density) { 8.dp.roundToPx() }
-          val enterFade = if (animScale <= 0f) {
-            snap<Float>()
-          } else {
-            tween<Float>((220 * animScale).toInt().coerceAtLeast(1), easing = FastOutSlowInEasing)
-          }
-          val enterSlide = if (animScale <= 0f) {
-            snap<IntOffset>()
-          } else {
-            tween<IntOffset>((220 * animScale).toInt().coerceAtLeast(1), easing = FastOutSlowInEasing)
-          }
-          val exitFade = if (animScale <= 0f) {
-            snap<Float>()
-          } else {
-            tween<Float>((140 * animScale).toInt().coerceAtLeast(1), easing = FastOutSlowInEasing)
-          }
-          (fadeIn(enterFade) + slideInVertically(enterSlide) { slidePx }) togetherWith fadeOut(exitFade)
+          val forward = targetState >= initialState
+          val slideSpec = equilibrioTween<IntOffset>(
+            durationMillis = 280,
+            animatorScale = animScale,
+            easing = FastOutSlowInEasing
+          )
+          val enterFadeSpec = equilibrioTween<Float>(
+            durationMillis = 190,
+            animatorScale = animScale,
+            easing = FastOutSlowInEasing
+          )
+          val exitFadeSpec = equilibrioTween<Float>(
+            durationMillis = 160,
+            animatorScale = animScale,
+            easing = FastOutSlowInEasing
+          )
+          val enter = slideInHorizontally(animationSpec = slideSpec) { fullWidth ->
+            val travel = (fullWidth * 0.35f).toInt().coerceAtLeast(1)
+            if (forward) -travel else travel
+          } + fadeIn(animationSpec = enterFadeSpec)
+          val exit = slideOutHorizontally(animationSpec = slideSpec) { fullWidth ->
+            val travel = (fullWidth * 0.35f).toInt().coerceAtLeast(1)
+            if (forward) -travel else travel
+          } + fadeOut(animationSpec = exitFadeSpec)
+          (enter togetherWith exit).using(SizeTransform(clip = false))
         },
+        modifier = Modifier.fillMaxSize(),
         label = "home_tab_transition"
       ) { tab ->
         when (tab) {
@@ -551,14 +584,6 @@ fun MainHomeScreen(
           }
 
           HomeTab.EXPLORAR.index -> {
-            val gamificationStats = GamificationStats(
-              totalExp = syncedProfile.exp,
-              expToday = syncedProfile.expToday,
-              completedMissionsCount = syncedProfile.completedMissions,
-              activeStreakDays = syncedProfile.activeStreakDays,
-              completedMissionIds = todayCompletedIds,
-              savedMissionIds = savedMissionIds
-            )
             MissionsSection(
               report = report,
               missions = allMissions,
@@ -588,7 +613,7 @@ fun MainHomeScreen(
               realScores = realScores,
               liveHarmonyPercentage = liveHarmonyPercentage,
               completionsCount = syncedProfile.completedMissions,
-              customMissionsCount = allMissions.count { it.isCustom }
+              customMissionsCount = customMissionsCount
             )
           }
 
@@ -643,90 +668,21 @@ fun MainHomeScreen(
     }
 
     // 2. Barra flotante tipo píldora (4 destinos) con Blur real nativo en Android 12+ y fallback en Android 11 o inferior
-    Box(
+    EquilibrioFloatingNavBar(
+      currentTab = currentTab,
+      animatorScale = animScale,
+      supportsNativeBlur = supportsNativeBlur,
+      hazeState = hazeState,
+      onSelectTab = { targetTab ->
+        isFabExpanded = false
+        setTab(targetTab)
+      },
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .navigationBarsPadding()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      contentAlignment = Alignment.Center
-    ) {
-      val navShape = RoundedCornerShape(32.dp)
-      val navBlurStyle = HazeStyle(
-        backgroundColor = eqColors.heroSurface.copy(alpha = 0.72f),
-        tint = HazeTint(eqColors.heroSurface.copy(alpha = 0.62f)),
-        blurRadius = 24.dp
-      )
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clip(navShape)
-          .then(
-            if (supportsNativeBlur) {
-              Modifier.hazeEffect(state = hazeState, style = navBlurStyle)
-            } else {
-              Modifier.background(eqColors.heroSurface.copy(alpha = 0.95f))
-            }
-          )
-          .border(0.8.dp, eqColors.hairlineBorder, navShape)
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-          horizontalArrangement = Arrangement.SpaceEvenly,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          NavBottomItem(
-            icon = Icons.Outlined.Home,
-            label = "Hoy",
-            isSelected = currentTab == HomeTab.HOY.index,
-            animatorScale = animScale,
-            modifier = Modifier.weight(1f),
-            onClick = {
-              isFabExpanded = false
-              setTab(HomeTab.HOY.index)
-            }
-          )
-
-          NavBottomItem(
-            icon = Icons.Outlined.Explore,
-            label = "Explorar",
-            isSelected = currentTab == HomeTab.EXPLORAR.index,
-            animatorScale = animScale,
-            modifier = Modifier.weight(1f),
-            onClick = {
-              isFabExpanded = false
-              setTab(HomeTab.EXPLORAR.index)
-            }
-          )
-
-          NavBottomItem(
-            icon = Icons.Outlined.EmojiEvents,
-            label = "Logros",
-            isSelected = currentTab == HomeTab.LOGROS.index,
-            animatorScale = animScale,
-            modifier = Modifier.weight(1f),
-            onClick = {
-              isFabExpanded = false
-              setTab(HomeTab.LOGROS.index)
-            }
-          )
-
-          NavBottomItem(
-            icon = Icons.Outlined.CalendarMonth,
-            label = "Semana",
-            isSelected = currentTab == HomeTab.SEMANA.index,
-            animatorScale = animScale,
-            modifier = Modifier.weight(1f),
-            onClick = {
-              isFabExpanded = false
-              setTab(HomeTab.SEMANA.index)
-            }
-          )
-        }
-      }
-    }
+        .padding(horizontal = 16.dp, vertical = 10.dp)
+    )
 
     // 4. FLOATING ACTION BUTTON (+) CON PÍLDORAS DESPLEGABLES
     Column(
@@ -1433,6 +1389,109 @@ internal fun UserAvatarButton(
   }
 }
 
+private data class NavDestinationSpec(
+  val tab: HomeTab,
+  val icon: ImageVector,
+  val label: String
+)
+
+private val NAV_DESTINATIONS = listOf(
+  NavDestinationSpec(HomeTab.HOY, Icons.Outlined.Home, "Hoy"),
+  NavDestinationSpec(HomeTab.EXPLORAR, Icons.Outlined.Explore, "Explorar"),
+  NavDestinationSpec(HomeTab.LOGROS, Icons.Outlined.EmojiEvents, "Logros"),
+  NavDestinationSpec(HomeTab.SEMANA, Icons.Outlined.CalendarMonth, "Semana")
+)
+
+@Composable
+private fun EquilibrioFloatingNavBar(
+  currentTab: Int,
+  animatorScale: Float,
+  supportsNativeBlur: Boolean,
+  hazeState: HazeState,
+  onSelectTab: (Int) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val eqColors = MaterialTheme.equilibrioColors
+  val navShape = RoundedCornerShape(32.dp)
+  val pillShape = RoundedCornerShape(24.dp)
+  val navBlurStyle = remember(eqColors.heroSurface) {
+    HazeStyle(
+      backgroundColor = eqColors.heroSurface.copy(alpha = 0.72f),
+      tint = HazeTint(eqColors.heroSurface.copy(alpha = 0.62f)),
+      blurRadius = 24.dp
+    )
+  }
+
+  // Una sola animación para la píldora activa: se desplaza y hace morph horizontal con spring
+  val animatedPillIndexState = animateFloatAsState(
+    targetValue = currentTab.coerceIn(0, NAV_DESTINATIONS.lastIndex).toFloat(),
+    animationSpec = equilibrioSpring(
+      animatorScale = animatorScale,
+      dampingRatio = 0.72f,
+      stiffness = 360f
+    ),
+    label = "nav_active_pill"
+  )
+
+  Box(
+    modifier = modifier,
+    contentAlignment = Alignment.Center
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(navShape)
+        .then(
+          if (supportsNativeBlur) {
+            Modifier.hazeEffect(state = hazeState, style = navBlurStyle)
+          } else {
+            Modifier.background(eqColors.heroSurface.copy(alpha = 0.95f))
+          }
+        )
+        .border(0.8.dp, eqColors.hairlineBorder, navShape)
+    ) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 6.dp, vertical = 6.dp)
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth(1f / NAV_DESTINATIONS.size)
+            .height(50.dp)
+            .graphicsLayer {
+              val idx = animatedPillIndexState.value
+              val travelDelta = abs(idx - currentTab).coerceIn(0f, 1f)
+              translationX = idx * size.width
+              scaleX = 1f + travelDelta * 0.08f
+              scaleY = 1f - travelDelta * 0.04f
+            }
+            .clip(pillShape)
+            .background(eqColors.surfaceElevated.copy(alpha = 0.92f))
+            .border(0.6.dp, eqColors.hairlineBorder.copy(alpha = 0.7f), pillShape)
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          NAV_DESTINATIONS.forEach { dest ->
+            NavBottomItem(
+              icon = dest.icon,
+              label = dest.label,
+              isSelected = currentTab == dest.tab.index,
+              animatorScale = animatorScale,
+              modifier = Modifier.weight(1f),
+              onClick = { onSelectTab(dest.tab.index) }
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
 @Composable
 private fun NavBottomItem(
   icon: ImageVector,
@@ -1443,30 +1502,46 @@ private fun NavBottomItem(
   onClick: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val interactionSource = rememberBounceInteractionSource()
+  val interactionSource = remember { MutableInteractionSource() }
+  val contentColor = if (isSelected) eqColors.onHeroSurface else eqColors.textSecondary
+  val iconRestOffsetPx = with(LocalDensity.current) { 6.dp.toPx() }
 
-  val pillBg by animateColorAsState(
-    targetValue = if (isSelected) eqColors.surfaceElevated.copy(alpha = 0.92f) else Color.Transparent,
-    animationSpec = equilibrioSpring(animatorScale, dampingRatio = 0.75f, stiffness = 400f),
-    label = "nav_pill_$label"
+  // Una sola animación para el icono: overshoot suave (dampingRatio 0.6, stiffness 350)
+  val iconScaleState = animateFloatAsState(
+    targetValue = if (isSelected) 1.08f else 0.96f,
+    animationSpec = equilibrioSpring(
+      animatorScale = animatorScale,
+      dampingRatio = 0.6f,
+      stiffness = 350f
+    ),
+    label = "nav_icon_scale_$label"
   )
-  val contentColor by animateColorAsState(
-    targetValue = if (isSelected) eqColors.onHeroSurface else eqColors.textSecondary,
-    animationSpec = equilibrioSpring(animatorScale, dampingRatio = 0.75f, stiffness = 400f),
-    label = "nav_color_$label"
+
+  // Una sola animación para la etiqueta: fade + scale
+  val labelProgressState = animateFloatAsState(
+    targetValue = if (isSelected) 1f else 0f,
+    animationSpec = equilibrioTween(
+      durationMillis = 200,
+      animatorScale = animatorScale,
+      easing = FastOutSlowInEasing
+    ),
+    label = "nav_label_progress_$label"
   )
 
   Box(
     modifier = modifier
       .height(50.dp)
+      .minimumInteractiveComponentSize()
       .clip(RoundedCornerShape(24.dp))
-      .background(pillBg)
-      .bouncyScale(interactionSource, scaleDown = 0.92f)
       .clickable(
         interactionSource = interactionSource,
         indication = null,
         onClick = onClick
       )
+      .semantics {
+        role = Role.Tab
+        selected = isSelected
+      }
       .padding(horizontal = 4.dp, vertical = 4.dp)
       .testTag("nav_tab_${label.lowercase()}"),
     contentAlignment = Alignment.Center
@@ -1479,7 +1554,14 @@ private fun NavBottomItem(
         imageVector = icon,
         contentDescription = label,
         tint = contentColor,
-        modifier = Modifier.size(20.dp)
+        modifier = Modifier
+          .size(20.dp)
+          .graphicsLayer {
+            val scale = iconScaleState.value
+            scaleX = scale
+            scaleY = scale
+            translationY = (1f - labelProgressState.value) * iconRestOffsetPx
+          }
       )
       Spacer(modifier = Modifier.height(2.dp))
       Text(
@@ -1492,7 +1574,14 @@ private fun NavBottomItem(
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center
+        textAlign = TextAlign.Center,
+        modifier = Modifier.graphicsLayer {
+          val progress = labelProgressState.value.coerceIn(0f, 1f)
+          alpha = progress
+          val labelScale = 0.78f + 0.22f * progress
+          scaleX = labelScale
+          scaleY = labelScale
+        }
       )
     }
   }

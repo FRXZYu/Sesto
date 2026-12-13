@@ -1,7 +1,10 @@
 package com.example
 
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -326,5 +329,68 @@ class UiFlowCrashReproductionTest {
     }
     composeRule.waitForIdle()
     assertTrue(dismissed)
+  }
+
+  @Test
+  fun nav_pill_bidirectional_tab_transitions_work_cleanly() {
+    Settings.Global.putFloat(
+      composeRule.activity.contentResolver,
+      Settings.Global.ANIMATOR_DURATION_SCALE,
+      1.0f
+    )
+    setHomeContent()
+
+    composeRule.onNodeWithTag("nav_tab_hoy").assertIsSelected()
+    composeRule.onNodeWithTag("nav_tab_explorar").assertIsNotSelected()
+
+    // Avance por índice: Hoy -> Explorar -> Logros -> Semana
+    composeRule.onNodeWithTag("nav_tab_explorar").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("nav_tab_explorar").assertIsSelected()
+    composeRule.onNodeWithTag("explorar_hero_title").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("nav_tab_logros").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("nav_tab_logros").assertIsSelected()
+    composeRule.onNodeWithTag("logros_hero_title").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("nav_tab_semana").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("nav_tab_semana").assertIsSelected()
+    composeRule.onNodeWithTag("semana_hero_title").assertIsDisplayed()
+
+    // Retroceso de índice: Semana -> Hoy
+    composeRule.onNodeWithTag("nav_tab_hoy").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("nav_tab_hoy").assertIsSelected()
+    composeRule.onNodeWithTag("nav_tab_semana").assertIsNotSelected()
+    composeRule.onNodeWithTag("hoy_static_hexagon_card").assertIsDisplayed()
+  }
+
+  @Test
+  fun nav_pill_respects_zero_animator_duration_scale() {
+    Settings.Global.putFloat(
+      composeRule.activity.contentResolver,
+      Settings.Global.ANIMATOR_DURATION_SCALE,
+      0f
+    )
+    setHomeContent()
+    try {
+      composeRule.onNodeWithTag("nav_tab_explorar").performClick()
+      composeRule.waitForIdle()
+      composeRule.onNodeWithTag("nav_tab_explorar").assertIsSelected()
+      composeRule.onNodeWithTag("explorar_hero_title").assertIsDisplayed()
+
+      composeRule.onNodeWithTag("nav_tab_hoy").performClick()
+      composeRule.waitForIdle()
+      composeRule.onNodeWithTag("nav_tab_hoy").assertIsSelected()
+      composeRule.onNodeWithTag("hoy_static_hexagon_card").assertIsDisplayed()
+    } finally {
+      Settings.Global.putFloat(
+        composeRule.activity.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1.0f
+      )
+    }
   }
 }
