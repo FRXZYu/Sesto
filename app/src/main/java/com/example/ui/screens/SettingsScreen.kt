@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.credentials.CredentialManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -191,6 +194,7 @@ enum class SettingsSection(
   )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(
   userProfile: UserProfile,
@@ -208,15 +212,20 @@ fun SettingsScreen(
   onShowFeedback: (String) -> Unit,
   onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
   onSignOut: (() -> Unit)? = null,
+  onUpdateGoalWithReason: (String, String) -> Unit = { _, _ -> },
+  sharedTransitionScope: SharedTransitionScope? = null,
+  settingsAnimatedVisibilityScope: AnimatedVisibilityScope? = null,
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val haptic = LocalHapticFeedback.current
   var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
+  var highlightUpdatesInAbout by remember { mutableStateOf(false) }
 
   BackHandler {
     if (activeSection != null) {
       activeSection = null
+      highlightUpdatesInAbout = false
     } else {
       onBack()
     }
@@ -228,59 +237,88 @@ fun SettingsScreen(
       .fillMaxSize()
       .testTag("settings_screen_root")
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
-      horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-      // Encabezado superior con botón atrás elástico
-      SettingsTopBar(
-        title = activeSection?.title ?: "Ajustes",
-        subtitle = activeSection?.subtitle ?: "Personaliza tu espacio en Equilibrio",
-        onBackClick = {
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          if (activeSection != null) {
-            activeSection = null
-          } else {
-            onBack()
-          }
+    AnimatedContent(
+      targetState = activeSection,
+      transitionSpec = {
+        if (targetState != null) {
+          (slideInHorizontally(
+            animationSpec = spring(
+              dampingRatio = 0.82f,
+              stiffness = Spring.StiffnessMediumLow
+            )
+          ) { it / 3 } + fadeIn(tween(220))) togetherWith
+            (slideOutHorizontally { -it / 4 } + fadeOut(tween(160)))
+        } else {
+          (slideInHorizontally(
+            animationSpec = spring(
+              dampingRatio = 0.82f,
+              stiffness = Spring.StiffnessMediumLow
+            )
+          ) { -it / 3 } + fadeIn(tween(220))) togetherWith
+            (slideOutHorizontally { it / 4 } + fadeOut(tween(160)))
         }
-      )
-
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter
-      ) {
-        AnimatedContent(
-          targetState = activeSection,
-          transitionSpec = {
-            if (targetState != null) {
-              (slideInHorizontally(
-                animationSpec = spring(
-                  dampingRatio = 0.82f,
-                  stiffness = Spring.StiffnessMediumLow
-                )
-              ) { it / 3 } + fadeIn(tween(220))) togetherWith
-                (slideOutHorizontally { -it / 4 } + fadeOut(tween(160)))
-            } else {
-              (slideInHorizontally(
-                animationSpec = spring(
-                  dampingRatio = 0.82f,
-                  stiffness = Spring.StiffnessMediumLow
-                )
-              ) { -it / 3 } + fadeIn(tween(220))) togetherWith
-                (slideOutHorizontally { it / 4 } + fadeOut(tween(160)))
-            }
+      },
+      label = "settings_section_transition",
+      modifier = Modifier.fillMaxSize()
+    ) { section ->
+      if (section == null) {
+        ProfileHubPanel(
+          userProfile = userProfile,
+          appPreferences = appPreferences,
+          notificationPreferences = notificationPreferences,
+          onBack = onBack,
+          onSelectSection = { selected, highlightUpdates ->
+            highlightUpdatesInAbout = highlightUpdates
+            activeSection = selected
           },
-          label = "settings_section_transition"
-        ) { section ->
+          onSaveProfileInline = { newName, newGoal ->
+            onUpdateProfileIdentity(
+              newName,
+              userProfile.zodiacSign,
+              userProfile.zodiacSymbol
+            )
+            onUpdateGoalWithReason(newGoal, "")
+            onShowFeedback("Perfil y meta actualizados")
+          },
+          onOpenEditMonthlyGoal = onOpenEditMonthlyGoal,
+          onSignOut = onSignOut,
+          sharedTransitionScope = sharedTransitionScope,
+          animatedVisibilityScope = settingsAnimatedVisibilityScope,
+          modifier = Modifier.fillMaxSize()
+        )
+      } else {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          val topTitle = if (section == SettingsSection.ABOUT && highlightUpdatesInAbout) {
+            "Actualizaciones"
+          } else {
+            section.title
+          }
+          val topSubtitle = if (section == SettingsSection.ABOUT && highlightUpdatesInAbout) {
+            "Versión instalada v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+          } else {
+            section.subtitle
+          }
+
+          SettingsTopBar(
+            title = topTitle,
+            subtitle = topSubtitle,
+            onBackClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              activeSection = null
+              highlightUpdatesInAbout = false
+            }
+          )
+
           Column(
             modifier = Modifier
-              .fillMaxSize()
+              .weight(1f)
+              .fillMaxWidth()
               .verticalScroll(rememberScrollState())
               .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -292,18 +330,6 @@ fun SettingsScreen(
               verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
               when (section) {
-                null -> {
-                  SettingsHubList(
-                    userProfile = userProfile,
-                    appPreferences = appPreferences,
-                    notificationPreferences = notificationPreferences,
-                    onSelectSection = { selected ->
-                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      activeSection = selected
-                    }
-                  )
-                }
-
                 SettingsSection.APPEARANCE -> {
                   AppearanceDetailScreen(
                     currentMode = appPreferences.themeMode,
@@ -370,7 +396,7 @@ fun SettingsScreen(
                 }
 
                 SettingsSection.ABOUT -> {
-                  AboutDetailScreen()
+                  AboutDetailScreen(highlightUpdatesFirst = highlightUpdatesInAbout)
                 }
               }
 
@@ -440,152 +466,7 @@ private fun SettingsTopBar(
   }
 }
 
-@Composable
-private fun SettingsHubList(
-  userProfile: UserProfile,
-  appPreferences: AppPreferences,
-  notificationPreferences: NotificationPreferences,
-  onSelectSection: (SettingsSection) -> Unit
-) {
-  val formattedTime = String.format(
-    Locale.US,
-    "%02d:%02d",
-    notificationPreferences.dailyReminderHour,
-    notificationPreferences.dailyReminderMinute
-  )
 
-  val sectionBadges = mapOf(
-    SettingsSection.APPEARANCE to when (appPreferences.themeMode) {
-      AppThemeMode.LIGHT -> "Claro"
-      AppThemeMode.DARK -> "Oscuro"
-      AppThemeMode.SYSTEM -> "Sistema"
-    },
-    SettingsSection.NOTIFICATIONS to if (notificationPreferences.dailyReminderEnabled) {
-      formattedTime
-    } else {
-      "En pausa"
-    },
-    SettingsSection.HABITS to "${appPreferences.dailyGoalCount}/día",
-    SettingsSection.SYNC to appPreferences.accountEmail.ifBlank { "Sin correo" },
-    SettingsSection.PROFILE to userProfile.name.ifBlank { "Tu perfil" },
-    SettingsSection.ABOUT to "v${BuildConfig.VERSION_NAME}"
-  )
-
-  SettingsSection.entries.forEachIndexed { index, section ->
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(section) {
-      delay(index * 45L)
-      visible = true
-    }
-
-    AnimatedVisibility(
-      visible = visible,
-      enter = fadeIn(tween(240)) + scaleIn(
-        initialScale = 0.94f,
-        animationSpec = spring(
-          dampingRatio = 0.72f,
-          stiffness = Spring.StiffnessMediumLow
-        )
-      )
-    ) {
-      SettingsHubCard(
-        section = section,
-        badgeLabel = sectionBadges[section].orEmpty(),
-        onClick = { onSelectSection(section) }
-      )
-    }
-  }
-}
-
-@Composable
-private fun SettingsHubCard(
-  section: SettingsSection,
-  badgeLabel: String,
-  onClick: () -> Unit
-) {
-  val eqColors = MaterialTheme.equilibrioColors
-  val interaction = rememberBounceInteractionSource()
-
-  Surface(
-    onClick = onClick,
-    interactionSource = interaction,
-    shape = RoundedCornerShape(18.dp),
-    color = eqColors.surfaceCard,
-    modifier = Modifier
-      .fillMaxWidth()
-      .minimumInteractiveComponentSize()
-      .bouncyScale(interaction, scaleDown = 0.96f)
-      .testTag("settings_section_${section.name.lowercase()}")
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 15.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Box(
-        modifier = Modifier
-          .size(44.dp)
-          .clip(CircleShape)
-          .background(eqColors.surfaceVariant),
-        contentAlignment = Alignment.Center
-      ) {
-        Icon(
-          imageVector = section.icon,
-          contentDescription = null,
-          tint = eqColors.accentPrimary,
-          modifier = Modifier.size(22.dp)
-        )
-      }
-
-      Spacer(modifier = Modifier.width(14.dp))
-
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = section.title,
-          style = MaterialTheme.typography.titleMedium,
-          color = eqColors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = section.subtitle,
-          style = MaterialTheme.typography.bodySmall,
-          color = eqColors.textSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
-
-      if (badgeLabel.isNotBlank()) {
-        Spacer(modifier = Modifier.width(8.dp))
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = eqColors.surfaceVariant
-        ) {
-          Text(
-            text = badgeLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = eqColors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-              .widthIn(max = 110.dp)
-              .padding(horizontal = 9.dp, vertical = 5.dp)
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.width(6.dp))
-
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-        contentDescription = "Abrir ${section.title}",
-        tint = eqColors.textTertiary,
-        modifier = Modifier.size(22.dp)
-      )
-    }
-  }
-}
 
 // ==========================================
 // 1. APARIENCIA: CLARO O OSCURO (+ SISTEMA)
@@ -1964,7 +1845,9 @@ private fun ProfileAndGoalDetailScreen(
 // 6. ACERCA DE: DEDICATORIA Y ACTUALIZACIONES
 // ==========================================
 @Composable
-private fun AboutDetailScreen() {
+private fun AboutDetailScreen(
+  highlightUpdatesFirst: Boolean = false
+) {
   val eqColors = MaterialTheme.equilibrioColors
   val context = LocalContext.current
   val haptic = LocalHapticFeedback.current
@@ -2001,8 +1884,9 @@ private fun AboutDetailScreen() {
     label = "heart_scale"
   )
 
-  Surface(
-    shape = RoundedCornerShape(26.dp),
+  val dedicationCard: @Composable () -> Unit = {
+    Surface(
+      shape = RoundedCornerShape(26.dp),
     color = eqColors.surfaceCard,
     modifier = Modifier
       .fillMaxWidth()
@@ -2076,15 +1960,17 @@ private fun AboutDetailScreen() {
       }
     }
   }
+  }
 
-  Surface(
-    shape = RoundedCornerShape(26.dp),
-    color = eqColors.surfaceCard,
-    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("card_about_updater")
-  ) {
+  val updaterCard: @Composable () -> Unit = {
+    Surface(
+      shape = RoundedCornerShape(26.dp),
+      color = eqColors.surfaceCard,
+      border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("card_about_updater")
+    ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
@@ -2523,5 +2409,14 @@ private fun AboutDetailScreen() {
         }
       }
     }
+  }
+  }
+
+  if (highlightUpdatesFirst) {
+    updaterCard()
+    dedicationCard()
+  } else {
+    dedicationCard()
+    updaterCard()
   }
 }

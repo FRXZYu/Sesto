@@ -69,7 +69,8 @@ class UiFlowCrashReproductionTest {
 
   private fun setHomeContent(
     onGoalSaved: (String, String) -> Unit = { _, _ -> },
-    onIdentitySaved: (String, String, String) -> Unit = { _, _, _ -> }
+    onIdentitySaved: (String, String, String) -> Unit = { _, _, _ -> },
+    onSignOut: (() -> Unit)? = null
   ) {
     composeRule.setContent {
       MyApplicationTheme(darkTheme = true) {
@@ -79,7 +80,8 @@ class UiFlowCrashReproductionTest {
           onOpenReport = {},
           onUpdateGoal = { goal -> onGoalSaved(goal, "") },
           onUpdateGoalWithReason = onGoalSaved,
-          onUpdateProfileIdentity = onIdentitySaved
+          onUpdateProfileIdentity = onIdentitySaved,
+          onSignOut = onSignOut
         )
       }
     }
@@ -392,5 +394,97 @@ class UiFlowCrashReproductionTest {
         1.0f
       )
     }
+  }
+
+  @Test
+  fun profile_panel_displays_4_by_5_card_quick_actions_and_grouped_sections() {
+    var signedOut = false
+    setHomeContent(onSignOut = { signedOut = true })
+
+    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("settings_screen_root").assertIsDisplayed()
+    composeRule.onNodeWithTag("profile_hero_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
+    composeRule.onNodeWithTag("profile_card_goal_chip").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_profile_card_edit").assertIsDisplayed()
+
+    val cardBounds = composeRule.onNodeWithTag("profile_hero_card").getUnclippedBoundsInRoot()
+    val cardW = (cardBounds.right - cardBounds.left).value
+    val cardH = (cardBounds.bottom - cardBounds.top).value
+    val ratio = cardH / cardW
+    assertTrue("Expected 4:5 (1.25) profile card aspect ratio, got $ratio", abs(ratio - 1.25f) < 0.05f)
+
+    composeRule.onNodeWithTag("quick_action_edit_profile").assertIsDisplayed()
+    composeRule.onNodeWithTag("quick_action_goal").assertIsDisplayed()
+    composeRule.onNodeWithTag("quick_action_appearance").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("settings_section_sync").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_profile").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("settings_section_updates").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_about").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_sign_out").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    assertTrue(signedOut)
+  }
+
+  @Test
+  fun profile_card_inline_edit_cancel_restores_and_save_persists() {
+    var savedName = ""
+    var savedGoal = ""
+    setHomeContent(
+      onGoalSaved = { goal, _ -> savedGoal = goal },
+      onIdentitySaved = { name, _, _ -> savedName = name }
+    )
+
+    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
+    composeRule.waitForIdle()
+
+    // Cancelar restaura sin persistir
+    composeRule.onNodeWithTag("btn_profile_card_edit").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("input_profile_card_name").performTextClearance()
+    composeRule.onNodeWithTag("input_profile_card_name").performTextInput("Temporal")
+    composeRule.onNodeWithTag("btn_profile_card_cancel").performClick()
+    composeRule.waitForIdle()
+    assertEquals("", savedName)
+    composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
+
+    // Guardar persiste nombre + meta y hace transición inversa
+    composeRule.onNodeWithTag("quick_action_edit_profile").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("input_profile_card_name").performTextClearance()
+    composeRule.onNodeWithTag("input_profile_card_name").performTextInput("Kirenia Sol")
+    composeRule.onNodeWithTag("input_profile_card_goal").performTextClearance()
+    composeRule.onNodeWithTag("input_profile_card_goal").performTextInput("Respirar con calma")
+    composeRule.onNodeWithTag("btn_profile_card_save").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals("Kirenia Sol", savedName)
+    assertEquals("Respirar con calma", savedGoal)
+    composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
+    composeRule.onNodeWithTag("profile_card_goal_chip").assertIsDisplayed()
+  }
+
+  @Test
+  fun profile_card_scroll_collapses_into_compact_circle_and_restores_on_tap() {
+    setHomeContent(onSignOut = {})
+
+    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
+
+    // Deslizar hacia abajo colapsa la tarjeta al círculo centrado del hero compacto
+    composeRule.onNodeWithTag("settings_screen_root").performTouchInput { swipeUp() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_profile_collapsed_avatar").assertIsDisplayed()
+
+    // Tocar el avatar compacto restaura la tarjeta expandida
+    composeRule.onNodeWithTag("btn_profile_collapsed_avatar").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_profile_card_edit").assertIsDisplayed()
   }
 }

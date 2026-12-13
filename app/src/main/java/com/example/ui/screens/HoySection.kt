@@ -68,12 +68,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
@@ -148,6 +150,7 @@ fun HoySection(
   onSwapDailyMission: (Int) -> Unit = {},
   onQuickRateMission: (BalanceMission, HelpfulnessRating) -> Unit = { _, _ -> },
   acceptedWeeklyChallenge: BalanceMission? = null,
+  isProfilePanelOpen: Boolean = false,
   sharedTransitionScope: SharedTransitionScope? = null,
   animatedVisibilityScope: AnimatedVisibilityScope? = null,
   onScrolledChanged: (Boolean) -> Unit = {},
@@ -694,13 +697,44 @@ fun HoySection(
               translationY = with(density) { lerp(16.dp.toPx(), 12.dp.toPx(), p) }
             }
         ) {
-          UserAvatarButton(
-            photoUri = userProfile.photoUri,
-            name = userProfile.name,
-            onClick = onOpenSettings,
-            sizeDp = 40,
-            testTag = "btn_hoy_settings"
-          )
+          if (sharedTransitionScope != null) {
+            AnimatedVisibility(
+              visible = !isProfilePanelOpen,
+              enter = fadeIn(equilibrioTween(180, animScale)),
+              exit = fadeOut(equilibrioTween(140, animScale))
+            ) {
+              val sharedAvatarModifier = with(sharedTransitionScope) {
+                Modifier.sharedBounds(
+                  sharedContentState = rememberSharedContentState(key = PROFILE_HERO_SHARED_KEY),
+                  animatedVisibilityScope = this@AnimatedVisibility,
+                  boundsTransform = { _, _ ->
+                    equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
+                  },
+                  resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                    contentScale = ContentScale.Crop,
+                    alignment = BiasAlignment(0f, -0.35f)
+                  ),
+                  clipInOverlayDuringTransition = OverlayClip(CircleShape)
+                )
+              }
+              UserAvatarButton(
+                photoUri = userProfile.photoUri,
+                name = userProfile.name,
+                onClick = onOpenSettings,
+                sizeDp = 40,
+                testTag = "btn_hoy_settings",
+                modifier = sharedAvatarModifier
+              )
+            }
+          } else {
+            UserAvatarButton(
+              photoUri = userProfile.photoUri,
+              name = userProfile.name,
+              onClick = onOpenSettings,
+              sizeDp = 40,
+              testTag = "btn_hoy_settings"
+            )
+          }
         }
 
         // (d) Árbol único: Armonía (%) que migra al tope al hacer scroll

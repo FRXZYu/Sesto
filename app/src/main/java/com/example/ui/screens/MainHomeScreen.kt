@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -77,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -473,12 +475,14 @@ fun MainHomeScreen(
   }
   val customMissionsCount = remember(allMissions) { allMissions.count { it.isCustom } }
 
-  // Lienzo raíz con soporte de blur real nativo en Android 12+ (Haze) y fallback sólido translúcido en API <= 30
-  Box(
-    modifier = modifier
-      .fillMaxSize()
-      .background(eqColors.canvasBackground)
-  ) {
+  // Lienzo raíz con SharedTransitionLayout (avatar -> tarjeta de perfil) y soporte de blur real nativo en Android 12+
+  SharedTransitionLayout {
+    val sharedTransitionScope = this
+    Box(
+      modifier = modifier
+        .fillMaxSize()
+        .background(eqColors.canvasBackground)
+    ) {
     // 1. Contenido principal desplazable (registrado como hazeSource para blur real bajo nav pill)
     Box(
       modifier = Modifier
@@ -579,7 +583,9 @@ fun MainHomeScreen(
                   }
                 }
               },
-              acceptedWeeklyChallenge = acceptedWeeklyChallenge
+              acceptedWeeklyChallenge = acceptedWeeklyChallenge,
+              isProfilePanelOpen = showSettingsScreen,
+              sharedTransitionScope = sharedTransitionScope
             )
           }
 
@@ -823,13 +829,14 @@ fun MainHomeScreen(
       }
     }
 
-    // 5. Pantalla de Ajustes (6 secciones)
+    // 5. Panel de Perfil y Ajustes con transición compartida (scale 1.04 -> 1 + fade)
     AnimatedVisibility(
       visible = showSettingsScreen,
-      enter = slideInVertically(
-        animationSpec = equilibrioSpring(animScale, dampingRatio = 0.85f, stiffness = 380f)
-      ) { it / 4 } + fadeIn(equilibrioTween(220, animScale)),
-      exit = slideOutVertically(equilibrioTween(180, animScale)) { it / 4 } + fadeOut(equilibrioTween(160, animScale))
+      enter = fadeIn(equilibrioTween(220, animScale)) + scaleIn(
+        initialScale = 1.04f,
+        animationSpec = equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
+      ),
+      exit = fadeOut(equilibrioTween(180, animScale))
     ) {
       SettingsScreen(
         userProfile = syncedProfile,
@@ -877,7 +884,10 @@ fun MainHomeScreen(
           transientToastMessage = message
         },
         onSyncNow = onSyncNow,
-        onSignOut = onSignOut
+        onSignOut = onSignOut,
+        onUpdateGoalWithReason = onUpdateGoalWithReason,
+        sharedTransitionScope = sharedTransitionScope,
+        settingsAnimatedVisibilityScope = this@AnimatedVisibility
       )
     }
 
@@ -911,6 +921,7 @@ fun MainHomeScreen(
         reward = reward,
         onDismiss = { levelUpCelebration = null }
       )
+    }
     }
   }
 
@@ -1349,7 +1360,8 @@ internal fun UserAvatarButton(
   name: String,
   onClick: () -> Unit,
   sizeDp: Int = 38,
-  testTag: String = "btn_open_settings"
+  testTag: String = "btn_open_settings",
+  modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
@@ -1362,7 +1374,7 @@ internal fun UserAvatarButton(
     shape = CircleShape,
     color = eqColors.surfaceCard,
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-    modifier = Modifier
+    modifier = modifier
       .size(sizeDp.dp)
       .bouncyScale(interaction, scaleDown = 0.92f)
       .testTag(testTag)
@@ -1373,6 +1385,7 @@ internal fun UserAvatarButton(
           model = photoUri,
           contentDescription = "Ajustes y perfil",
           contentScale = ContentScale.Crop,
+          alignment = BiasAlignment(0f, -0.35f),
           onError = { imageLoadFailed = true },
           modifier = Modifier
             .fillMaxSize()

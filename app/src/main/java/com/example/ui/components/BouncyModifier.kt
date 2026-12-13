@@ -86,14 +86,16 @@ fun rememberBounceInteractionSource(): MutableInteractionSource = remember {
  */
 fun Modifier.bouncyScale(
   interactionSource: InteractionSource,
-  scaleDown: Float = 0.94f
+  scaleDown: Float = 0.94f,
+  dampingRatio: Float = 0.75f,
+  stiffness: Float = 400f
 ): Modifier = composed {
   val isPressed by interactionSource.collectIsPressedAsState()
   val animScale = rememberAnimatorDurationScale()
 
   val scale by animateFloatAsState(
     targetValue = if (isPressed && animScale > 0f) scaleDown else 1f,
-    animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
+    animationSpec = equilibrioSpring(animScale, dampingRatio = dampingRatio, stiffness = stiffness),
     label = "bouncy_scale_shared"
   )
 
