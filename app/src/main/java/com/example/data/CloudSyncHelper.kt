@@ -150,7 +150,9 @@ object CloudSyncHelper : CloudSyncGateway {
     getAuthOrNull(context)?.currentUser?.email?.takeIf { it.isNotBlank() }
 
   override fun currentUserPhotoUrl(context: Context): String? =
-    getAuthOrNull(context)?.currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+    ProfilePhotoStorage.resolveHighResPhotoUrl(
+      getAuthOrNull(context)?.currentUser?.photoUrl?.toString()
+    )
 
   override suspend fun fetchFullUserBackup(context: Context, uid: String): Result<CloudUserBackup?> {
     val db = getDbOrNull(context)

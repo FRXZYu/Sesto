@@ -3,14 +3,22 @@ package com.example.data
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.EmailAuthProvider
@@ -20,6 +28,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 enum class GooglePrecheckDecision {
@@ -131,20 +140,62 @@ object AccountAuthCoordinator {
     }.getOrDefault(emptyList())
   }
 
-  private suspend fun requestGoogleIdCredential(
-    activity: Activity,
-    credentialManager: CredentialManager
-  ): GoogleIdTokenCredential? {
-    val clientId = activity.getString(R.string.default_web_client_id)
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
-    val result = credentialManager.getCredential(activity, request)
-    val credential = result.credential
+  internal fun isValidWebClientId(clientId: String?): Boolean {
+    val trimmed = clientId?.trim().orEmpty()
+    return trimmed.isNotEmpty() &&
+      trimmed.endsWith(".apps.googleusercontent.com", ignoreCase = true) &&
+      !trimmed.contains("remixed", ignoreCase = true)
+  }
+
+  internal fun parseGoogleIdTokenCredential(credential: Credential): GoogleIdTokenCredential? {
     return if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
       GoogleIdTokenCredential.createFrom(credential.data)
     } else {
       null
     }
+  }
+
+  internal fun mapCredentialExceptionMessage(exception: GetCredentialException): String {
+    return when (exception) {
+      is NoCredentialException ->
+        "No se encontró ninguna cuenta de Google disponible o la firma de esta APK no coincide con Firebase. Verifica que tengas una sesión de Google en el dispositivo."
+      is GetCredentialProviderConfigurationException ->
+        "Falta configurar el proveedor de credenciales de Google en este dispositivo o en Firebase (SHA-1 / Play Services)."
+      is GetCredentialUnsupportedException ->
+        "Este dispositivo no es compatible con el selector de cuentas de Google (Credential Manager)."
+      is GetCredentialInterruptedException ->
+        "La verificación con Google se interrumpió. Inténtalo de nuevo."
+      else ->
+        exception.localizedMessage?.takeIf { it.isNotBlank() }
+          ?: "No se pudo abrir el selector de cuentas de Google."
+    }
+  }
+
+  private suspend fun requestGoogleIdCredential(
+    activity: Activity,
+    credentialManager: CredentialManager
+  ): GoogleIdTokenCredential? {
+    val clientId = activity.getString(R.string.default_web_client_id).trim()
+    if (!isValidWebClientId(clientId)) {
+      throw IllegalStateException(
+        "Falta configurar el ID de cliente web OAuth (default_web_client_id) para Google Sign-In."
+      )
+    }
+    val result = try {
+      val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+      val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
+      credentialManager.getCredential(activity, request)
+    } catch (e: NoCredentialException) {
+      Log.w(TAG, "GetSignInWithGoogleOption returned NoCredentialException; trying GetGoogleIdOption", e)
+      val googleIdOption = GetGoogleIdOption.Builder()
+        .setServerClientId(clientId)
+        .setFilterByAuthorizedAccounts(false)
+        .setAutoSelectEnabled(false)
+        .build()
+      val fallbackRequest = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
+      credentialManager.getCredential(activity, fallbackRequest)
+    }
+    return parseGoogleIdTokenCredential(result.credential)
   }
 
   private suspend fun linkCredentialSafely(
@@ -154,6 +205,8 @@ object AccountAuthCoordinator {
     return try {
       user.linkWithCredential(credential).await()
       true
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: FirebaseAuthException) {
       when (e.errorCode) {
         "ERROR_PROVIDER_ALREADY_LINKED" -> false
@@ -192,9 +245,17 @@ object AccountAuthCoordinator {
       val authResult = auth.signInWithCredential(googleCredential).await()
       val signedEmail = authResult.user?.email?.takeIf { it.isNotBlank() } ?: email
       GoogleSignInOutcome.Authenticated(email = signedEmail)
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: GetCredentialCancellationException) {
       Log.w(TAG, "Google Sign-In cancelled", e)
       GoogleSignInOutcome.Cancelled()
+    } catch (e: GoogleIdTokenParsingException) {
+      Log.e(TAG, "Google ID token parsing failed", e)
+      GoogleSignInOutcome.Error("La respuesta de Google no contenía un token válido.")
+    } catch (e: GetCredentialException) {
+      Log.e(TAG, "Credential Manager error (${e::class.java.simpleName}): ${e.message}", e)
+      GoogleSignInOutcome.Error(mapCredentialExceptionMessage(e))
     } catch (e: FirebaseAuthUserCollisionException) {
       val email = e.email.orEmpty()
       val cred = e.updatedCredential
@@ -206,10 +267,8 @@ object AccountAuthCoordinator {
         )
       }
     } catch (e: Exception) {
-      Log.e(TAG, "Google Sign-In failed", e)
-      GoogleSignInOutcome.Error(
-        e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Error al iniciar sesión con Google."
-      )
+      Log.e(TAG, "Google Sign-In failed (${e::class.java.simpleName})", e)
+      GoogleSignInOutcome.Error(mapFirebaseAuthError(e))
     }
   }
 
@@ -266,6 +325,8 @@ object AccountAuthCoordinator {
           linkedGoogleCredential = linked
         )
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: FirebaseAuthException) {
       val code = e.errorCode
       if (isSignUp && code == "ERROR_EMAIL_ALREADY_IN_USE") {
@@ -274,6 +335,8 @@ object AccountAuthCoordinator {
           val signInAttempt = runCatching {
             val res = auth.signInWithEmailAndPassword(email, password).await()
             res.user?.let { linkCredentialSafely(it, pendingGoogleLink.credential) } ?: false
+          }.onFailure { err ->
+            if (err is CancellationException) throw err
           }
           if (signInAttempt.isSuccess) {
             return EmailAuthOutcome.Authenticated(
@@ -336,8 +399,14 @@ object AccountAuthCoordinator {
         email = user.email ?: googleEmail,
         linkedGoogleCredential = linked
       )
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: GetCredentialCancellationException) {
       EmailAuthOutcome.Error("Inicio con Google cancelado.")
+    } catch (e: GoogleIdTokenParsingException) {
+      EmailAuthOutcome.Error("La respuesta de Google no contenía un token válido.")
+    } catch (e: GetCredentialException) {
+      EmailAuthOutcome.Error(mapCredentialExceptionMessage(e))
     } catch (e: Exception) {
       EmailAuthOutcome.Error(mapFirebaseAuthError(e))
     }
@@ -365,8 +434,14 @@ object AccountAuthCoordinator {
       val googleCred = GoogleAuthProvider.getCredential(idCred.idToken, null)
       linkCredentialSafely(user, googleCred)
       Result.success("Cuenta de Google vinculada a $googleEmail")
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: GetCredentialCancellationException) {
       Result.failure(IllegalStateException("Operación cancelada"))
+    } catch (e: GoogleIdTokenParsingException) {
+      Result.failure(IllegalStateException("La respuesta de Google no contenía un token válido."))
+    } catch (e: GetCredentialException) {
+      Result.failure(IllegalStateException(mapCredentialExceptionMessage(e)))
     } catch (e: Exception) {
       Result.failure(IllegalStateException(mapFirebaseAuthError(e)))
     }
@@ -392,6 +467,8 @@ object AccountAuthCoordinator {
       val emailCred = EmailAuthProvider.getCredential(email, password)
       linkCredentialSafely(user, emailCred)
       Result.success("Contraseña vinculada a $email. Ya puedes entrar con Google o correo.")
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Result.failure(IllegalStateException(mapFirebaseAuthError(e)))
     }

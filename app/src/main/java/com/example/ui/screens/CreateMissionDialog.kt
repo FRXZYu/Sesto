@@ -640,6 +640,7 @@ fun CreateMissionDialog(
                   IconButton(
                     onClick = { if (habitRepeatWeeks > 1) habitRepeatWeeks-- },
                     modifier = Modifier
+                      .minimumInteractiveComponentSize()
                       .size(36.dp)
                       .clip(CircleShape)
                       .background(eqColors.surfaceElevated)
@@ -659,6 +660,7 @@ fun CreateMissionDialog(
                   IconButton(
                     onClick = { if (habitRepeatWeeks < 8) habitRepeatWeeks++ },
                     modifier = Modifier
+                      .minimumInteractiveComponentSize()
                       .size(36.dp)
                       .clip(CircleShape)
                       .background(eqColors.surfaceElevated)

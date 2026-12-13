@@ -86,6 +86,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -99,11 +100,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.BuildConfig
 import com.example.data.AppPreferences
 import com.example.data.AppThemeMode
 import com.example.data.FirstDayOfWeek
 import com.example.data.NotificationPreferences
+import com.example.data.ProfilePhotoStorage
 import com.example.model.UserProfile
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
@@ -118,6 +122,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -165,6 +170,7 @@ internal fun ProfileHubPanel(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val context = LocalContext.current
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
@@ -175,10 +181,13 @@ internal fun ProfileHubPanel(
   val profileHazeState = rememberHazeState()
   val cardHazeState = rememberHazeState()
 
+  val resolvedPhotoUri = remember(userProfile.photoUri) {
+    ProfilePhotoStorage.resolveHighResPhotoUrl(userProfile.photoUri)
+  }
   var isEditingCard by remember { mutableStateOf(false) }
   var draftName by remember(userProfile.name) { mutableStateOf(userProfile.name) }
   var draftGoal by remember(userProfile.monthlyGoal) { mutableStateOf(userProfile.monthlyGoal) }
-  var imageLoadFailed by remember(userProfile.photoUri) { mutableStateOf(false) }
+  var imageLoadFailed by remember(resolvedPhotoUri) { mutableStateOf(false) }
 
   // Animación de entrada de la tarjeta (1.04 -> 1 + fade) y textos escalonados 40ms
   val cardEntryAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
@@ -280,8 +289,8 @@ internal fun ProfileHubPanel(
       .fillMaxSize()
       .background(eqColors.canvasBackground)
   ) {
-    val cardWidth = (maxWidth - 40.dp).coerceIn(200.dp, 256.dp)
-    val cardHeight = cardWidth * 1.25f // Relación estricta 4:5
+    val cardWidth = (maxWidth - 40.dp).coerceIn(220.dp, 460.dp)
+    val cardHeight = cardWidth * 1.25f // Relación 4:5 a lo ancho del contenedor
     val expandedTopOffset = 58.dp
     val compactHeroHeight = 64.dp
     val compactDiameter = 44.dp
@@ -290,6 +299,18 @@ internal fun ProfileHubPanel(
 
     val cardWidthPx = with(density) { cardWidth.toPx() }.coerceAtLeast(1f)
     val cardHeightPx = with(density) { cardHeight.toPx() }.coerceAtLeast(1f)
+    val cardWidthPxInt = cardWidthPx.roundToInt().coerceAtLeast(1)
+    val cardHeightPxInt = cardHeightPx.roundToInt().coerceAtLeast(1)
+    val heroImageModel = remember(context, resolvedPhotoUri, cardWidthPxInt, cardHeightPxInt) {
+      resolvedPhotoUri?.let { uri ->
+        ImageRequest.Builder(context)
+          .data(uri)
+          .size(cardWidthPxInt, cardHeightPxInt)
+          .precision(Precision.INEXACT)
+          .crossfade(false)
+          .build()
+      }
+    }
     val compactDiameterPx = with(density) { compactDiameter.toPx() }
     val compactHeroHeightPx = with(density) { compactHeroHeight.toPx() }
     val expandedTopOffsetPx = with(density) { expandedTopOffset.toPx() }
@@ -484,7 +505,7 @@ internal fun ProfileHubPanel(
           }
         }
 
-        Spacer(modifier = Modifier.height(110.dp))
+        Spacer(modifier = Modifier.height(140.dp))
       }
     }
 
@@ -568,7 +589,7 @@ internal fun ProfileHubPanel(
           sharedContentState = rememberSharedContentState(key = PROFILE_HERO_SHARED_KEY),
           animatedVisibilityScope = animatedVisibilityScope,
           boundsTransform = { _, _ ->
-            equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
+            equilibrioSpring(animScale, dampingRatio = 0.88f, stiffness = 420f)
           },
           resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
             contentScale = ContentScale.Crop,
@@ -594,16 +615,12 @@ internal fun ProfileHubPanel(
         .graphicsLayer {
           val p = (scrollState.value / collapseRangePx).coerceIn(0f, 1f)
           val pullFraction = (overscrollAnim.value / maxOverscrollPx).coerceIn(-1f, 1f)
-          val entry = cardEntryAnim.value.coerceIn(0f, 1f)
-          val entryScale = lerp(1.04f, 1f, entry)
           val scrollScale = lerp(1f, compactScale, p) + (pullFraction.coerceAtLeast(0f) * 0.025f)
-          val totalScale = scrollScale * entryScale
 
           transformOrigin = TransformOrigin(0.5f, 0f)
-          scaleX = totalScale
-          scaleY = totalScale
+          scaleX = scrollScale
+          scaleY = scrollScale
           translationY = lerp(0f, compactTopY - expandedTopOffsetPx, p) + (overscrollAnim.value * (1f - p * 0.7f))
-          alpha = entry
           shape = morphShape
           clip = true
         }
@@ -618,7 +635,7 @@ internal fun ProfileHubPanel(
         }
         .testTag("profile_hero_card")
     ) {
-      // Fondo fotográfico sin estiramiento y con foco en el rostro
+      // Fondo fotográfico sin estiramiento, nítido a tamaño completo y con foco en el rostro
       Box(
         modifier = Modifier
           .fillMaxSize()
@@ -630,14 +647,16 @@ internal fun ProfileHubPanel(
           ),
         contentAlignment = Alignment.Center
       ) {
-        if (!userProfile.photoUri.isNullOrBlank() && !imageLoadFailed) {
+        if (heroImageModel != null && !imageLoadFailed) {
           AsyncImage(
-            model = userProfile.photoUri,
+            model = heroImageModel,
             contentDescription = "Foto de perfil",
             contentScale = ContentScale.Crop,
             alignment = BiasAlignment(0f, -0.35f),
             onError = { imageLoadFailed = true },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+              .fillMaxSize()
+              .testTag("profile_hero_image")
           )
         } else {
           Text(
@@ -664,16 +683,16 @@ internal fun ProfileHubPanel(
             Brush.verticalGradient(
               colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.42f to Color.Transparent,
-                0.68f to eqColors.heroSurface.copy(alpha = 0.56f),
-                0.86f to eqColors.heroSurface.copy(alpha = 0.88f),
+                0.40f to Color.Transparent,
+                0.66f to eqColors.heroSurface.copy(alpha = 0.56f),
+                0.85f to eqColors.heroSurface.copy(alpha = 0.88f),
                 1.0f to eqColors.heroSurface.copy(alpha = 0.96f)
               )
             )
           )
       )
 
-      // Píldora Editar con blur Haze en la esquina superior derecha
+      // Botón Editar (solo icono con blur Haze) en la esquina superior derecha
       val editInteraction = rememberBounceInteractionSource()
       val editBlurStyle = remember(eqColors.heroSurface) {
         HazeStyle(
@@ -685,7 +704,7 @@ internal fun ProfileHubPanel(
       Box(
         modifier = Modifier
           .align(Alignment.TopEnd)
-          .padding(14.dp)
+          .padding(12.dp)
           .graphicsLayer {
             val p = (scrollState.value / collapseRangePx).coerceIn(0f, 1f)
             val reveal = metaRevealAnim.value.coerceIn(0f, 1f)
@@ -697,20 +716,12 @@ internal fun ProfileHubPanel(
       ) {
         Box(
           modifier = Modifier
-            .minimumInteractiveComponentSize()
+            .size(48.dp)
             .bouncyScale(
               interactionSource = editInteraction,
-              scaleDown = 0.92f,
+              scaleDown = 0.90f,
               dampingRatio = 0.6f,
               stiffness = 350f
-            )
-            .clip(RoundedCornerShape(50))
-            .then(
-              if (supportsNativeBlur) {
-                Modifier.hazeEffect(state = cardHazeState, style = editBlurStyle)
-              } else {
-                Modifier.background(eqColors.heroSurface.copy(alpha = 0.78f))
-              }
             )
             .clickable(
               enabled = !isCollapsed,
@@ -728,30 +739,33 @@ internal fun ProfileHubPanel(
                 }
               }
             )
-            .padding(horizontal = 14.dp, vertical = 9.dp)
             .testTag("btn_profile_card_edit"),
           contentAlignment = Alignment.Center
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          Box(
+            modifier = Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .then(
+                if (supportsNativeBlur) {
+                  Modifier.hazeEffect(state = cardHazeState, style = editBlurStyle)
+                } else {
+                  Modifier.background(eqColors.heroSurface.copy(alpha = 0.78f))
+                }
+              ),
+            contentAlignment = Alignment.Center
           ) {
             Icon(
               imageVector = Icons.Default.Edit,
-              contentDescription = "Editar perfil",
+              contentDescription = if (isEditingCard) "Cancelar edición" else "Editar perfil",
               tint = eqColors.onHeroSurface,
-              modifier = Modifier.size(16.dp)
-            )
-            Text(
-              text = if (isEditingCard) "Editando" else "Editar",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = eqColors.onHeroSurface
+              modifier = Modifier.size(18.dp)
             )
           }
         }
       }
 
-      // Contenido inferior: Nombre (Playfair grande) + Chip de meta / Campos inline editables
+      // Contenido inferior izquierdo: Nombre (Playfair grande) + Chip de meta / Campos inline editables
       val textLiftPx = with(density) { 10.dp.toPx() }
       Column(
         modifier = Modifier
@@ -765,6 +779,7 @@ internal fun ProfileHubPanel(
           .animateContentSize(
             animationSpec = equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
           ),
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         if (!isEditingCard) {

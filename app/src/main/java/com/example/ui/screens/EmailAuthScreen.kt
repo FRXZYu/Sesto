@@ -88,6 +88,7 @@ import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.equilibrioColors
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -246,6 +247,8 @@ fun EmailAuthScreen(
           FirebaseAuth.getInstance().sendPasswordResetEmail(trimmedEmail).await()
           isLoading = false
           infoMessage = "Te enviamos un correo para restablecer tu contraseña a $trimmedEmail."
+        } catch (e: CancellationException) {
+          throw e
         } catch (e: Exception) {
           isLoading = false
           errorMessage = AccountAuthCoordinator.mapFirebaseAuthError(e)

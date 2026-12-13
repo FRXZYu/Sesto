@@ -112,7 +112,7 @@ fun LoginScreen(
   val eqColors = MaterialTheme.equilibrioColors
   val haptic = LocalHapticFeedback.current
   val context = LocalContext.current
-  val credentialManager = remember { CredentialManager.create(context) }
+  val credentialManager = remember(context) { CredentialManager.create(context) }
   val scope = rememberCoroutineScope()
 
   var isLoading by remember { mutableStateOf(false) }
@@ -122,15 +122,16 @@ fun LoginScreen(
   val combinedError = errorMessage ?: externalError
 
   val handleGoogleSignIn: () -> Unit = {
-    isLoading = true
-    errorMessage = null
-    scope.launch {
-      val activity = context.findActivity()
-      if (activity == null) {
-        isLoading = false
-        errorMessage = "No se pudo obtener la ventana de la aplicación"
-        return@launch
-      }
+    if (!isLoading && !isExternalLoading) {
+      isLoading = true
+      errorMessage = null
+      scope.launch {
+        val activity = context.findActivity()
+        if (activity == null) {
+          isLoading = false
+          errorMessage = "No se pudo obtener la ventana de la aplicación"
+          return@launch
+        }
       when (val outcome = AccountAuthCoordinator.signInWithGoogle(activity, credentialManager)) {
         is GoogleSignInOutcome.Authenticated -> {
           isLoading = false
@@ -148,6 +149,7 @@ fun LoginScreen(
           errorMessage = outcome.message
         }
       }
+    }
     }
   }
 

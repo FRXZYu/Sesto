@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -67,7 +68,11 @@ fun ProfilePhotoScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var selectedUri by remember {
-    mutableStateOf<Uri?>(currentPhotoUri?.let { raw -> runCatching { Uri.parse(raw) }.getOrNull() })
+    mutableStateOf<Uri?>(
+      ProfilePhotoStorage.resolveHighResPhotoUrl(currentPhotoUri)?.let { raw ->
+        runCatching { Uri.parse(raw) }.getOrNull()
+      }
+    )
   }
   var imageLoadFailed by remember { mutableStateOf(false) }
   var isCopyingPhoto by remember { mutableStateOf(false) }
@@ -146,6 +151,7 @@ fun ProfilePhotoScreen(
             model = selectedUri,
             contentDescription = "Foto de perfil",
             contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(0f, -0.35f),
             onError = { imageLoadFailed = true },
             modifier = Modifier.fillMaxSize()
           )

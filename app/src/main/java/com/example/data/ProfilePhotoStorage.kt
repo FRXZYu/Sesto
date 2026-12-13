@@ -3,23 +3,42 @@ package com.example.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
 /**
  * Almacena la foto de perfil en almacenamiento interno privado de la app y gestiona
- * su miniatura Base64 para respaldo y restauración en Firestore tras reinstalación.
+ * su respaldo en Firestore tras reinstalación conservando nitidez y orientación EXIF.
  */
 object ProfilePhotoStorage {
   private const val DIR_NAME = "profile_photos"
-  private const val MAX_INTERNAL_EDGE_PX = 512
-  private const val MAX_CLOUD_THUMB_EDGE_PX = 256
-  private const val MAX_SOURCE_BYTES = 12 * 1024 * 1024
-  private const val MAX_CLOUD_JPEG_BYTES = 95_000
+  private const val MAX_INTERNAL_EDGE_PX = 1600
+  private const val MAX_CLOUD_THUMB_EDGE_PX = 512
+  private const val MAX_SOURCE_BYTES = 16 * 1024 * 1024
+  private const val MAX_CLOUD_JPEG_BYTES = 108_000
   const val MAX_CLOUD_BASE64_CHARS = 150_000
+  private val GOOGLE_SIZE_SUFFIX_REGEX = Regex("=s\\d+(-c)?(?=($|[&#?]))")
+  private val GOOGLE_PATH_SIZE_REGEX = Regex("/s\\d+-c/")
+
+  fun resolveHighResPhotoUrl(rawUrl: String?): String? {
+    val trimmed = rawUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    if (!trimmed.startsWith("http://", ignoreCase = true) &&
+      !trimmed.startsWith("https://", ignoreCase = true)
+    ) {
+      return trimmed
+    }
+    if (!trimmed.contains("googleusercontent.com", ignoreCase = true)) {
+      return trimmed
+    }
+    val upgradedQuery = trimmed.replace(GOOGLE_SIZE_SUFFIX_REGEX, "=s1024-c")
+    return upgradedQuery.replace(GOOGLE_PATH_SIZE_REGEX, "/s1024-c/")
+  }
 
   private fun photosDir(context: Context): File {
     return File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
@@ -57,7 +76,7 @@ object ProfilePhotoStorage {
       FileOutputStream(destFile).use { out ->
         if (scaledBitmap != null) {
           try {
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
           } finally {
             scaledBitmap.recycle()
           }
@@ -137,7 +156,7 @@ object ProfilePhotoStorage {
     if (cloudPhotoUri.startsWith("http://", ignoreCase = true) ||
       cloudPhotoUri.startsWith("https://", ignoreCase = true)
     ) {
-      return cloudPhotoUri
+      return resolveHighResPhotoUrl(cloudPhotoUri)
     }
     if (cloudPhotoUri.startsWith("file://", ignoreCase = true)) {
       val path = runCatching { Uri.parse(cloudPhotoUri).path }.getOrNull() ?: return null
@@ -152,7 +171,7 @@ object ProfilePhotoStorage {
     if (storedUri.startsWith("http://", ignoreCase = true) ||
       storedUri.startsWith("https://", ignoreCase = true)
     ) {
-      return storedUri
+      return resolveHighResPhotoUrl(storedUri)
     }
     if (storedUri.startsWith("file://", ignoreCase = true)) {
       val path = runCatching { Uri.parse(storedUri).path }.getOrNull() ?: return null
@@ -211,21 +230,61 @@ object ProfilePhotoStorage {
       val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
       val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
       val longest = maxOf(decoded.width, decoded.height)
-      if (longest <= maxEdgePx) return decoded
-
-      val ratio = maxEdgePx.toFloat() / longest.toFloat()
-      val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
-      val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
-      val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
-      if (scaled !== decoded) {
-        decoded.recycle()
+      val scaled = if (longest <= maxEdgePx) {
+        decoded
+      } else {
+        val ratio = maxEdgePx.toFloat() / longest.toFloat()
+        val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+        val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+        val resized = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+        if (resized !== decoded) {
+          decoded.recycle()
+        }
+        resized
       }
-      scaled
+      applyExifOrientation(scaled, bytes)
     }.getOrNull()
   }
 
+  private fun applyExifOrientation(bitmap: Bitmap, bytes: ByteArray): Bitmap {
+    val orientation = runCatching {
+      ByteArrayInputStream(bytes).use { stream ->
+        ExifInterface(stream).getAttributeInt(
+          ExifInterface.TAG_ORIENTATION,
+          ExifInterface.ORIENTATION_NORMAL
+        )
+      }
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+    val matrix = Matrix()
+    when (orientation) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+      ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+      ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+      ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+      ExifInterface.ORIENTATION_TRANSPOSE -> {
+        matrix.postRotate(90f)
+        matrix.postScale(-1f, 1f)
+      }
+      ExifInterface.ORIENTATION_TRANSVERSE -> {
+        matrix.postRotate(270f)
+        matrix.postScale(-1f, 1f)
+      }
+      else -> return bitmap
+    }
+
+    val transformed = runCatching {
+      Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }.getOrNull() ?: return bitmap
+    if (transformed !== bitmap) {
+      bitmap.recycle()
+    }
+    return transformed
+  }
+
   private fun compressBitmapUnderBudget(bitmap: Bitmap, maxBytes: Int): ByteArray? {
-    val qualities = intArrayOf(80, 66, 52, 38)
+    val qualities = intArrayOf(88, 78, 68, 56, 44, 34)
     for (quality in qualities) {
       val stream = ByteArrayOutputStream()
       if (bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)) {

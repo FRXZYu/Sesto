@@ -1610,11 +1610,15 @@ private fun ProfileAndGoalDetailScreen(
             modifier = Modifier.size(64.dp)
           ) {
             Box(contentAlignment = Alignment.Center) {
-              if (!currentPhoto.isNullOrBlank() && !photoLoadFailed) {
+              val resolvedDetailPhoto = remember(currentPhoto) {
+                ProfilePhotoStorage.resolveHighResPhotoUrl(currentPhoto)
+              }
+              if (!resolvedDetailPhoto.isNullOrBlank() && !photoLoadFailed) {
                 AsyncImage(
-                  model = currentPhoto,
+                  model = resolvedDetailPhoto,
                   contentDescription = "Foto de perfil actual",
                   contentScale = ContentScale.Crop,
+                  alignment = androidx.compose.ui.BiasAlignment(0f, -0.35f),
                   onError = { photoLoadFailed = true },
                   modifier = Modifier
                     .fillMaxSize()

@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AccountAuthCoordinator
 import com.example.data.AssessmentRepository
@@ -190,5 +194,39 @@ class AccountAuthCoordinatorTest {
     } finally {
       tempPhoto.delete()
     }
+  }
+
+  @Test
+  fun webClientIdValidation_acceptsValidGoogleClientIdsAndRejectsBlanksOrPlaceholders() {
+    assertTrue(
+      AccountAuthCoordinator.isValidWebClientId(
+        "774613179311-gcrt9j6ra6jgg147r4lvagaq47rs1j24.apps.googleusercontent.com"
+      )
+    )
+    assertFalse(AccountAuthCoordinator.isValidWebClientId(""))
+    assertFalse(AccountAuthCoordinator.isValidWebClientId("   "))
+    assertFalse(AccountAuthCoordinator.isValidWebClientId("remixed-client.apps.googleusercontent.com"))
+    assertFalse(AccountAuthCoordinator.isValidWebClientId("invalid-id"))
+  }
+
+  @Test
+  fun mapCredentialExceptionMessage_returnsSpecificDiagnosticsForEachErrorType() {
+    val noCredMsg = AccountAuthCoordinator.mapCredentialExceptionMessage(NoCredentialException())
+    assertTrue(noCredMsg.contains("Google", ignoreCase = true))
+
+    val configMsg = AccountAuthCoordinator.mapCredentialExceptionMessage(
+      GetCredentialProviderConfigurationException()
+    )
+    assertTrue(configMsg.contains("SHA-1", ignoreCase = true))
+
+    val unsupportedMsg = AccountAuthCoordinator.mapCredentialExceptionMessage(
+      GetCredentialUnsupportedException()
+    )
+    assertTrue(unsupportedMsg.contains("compatible", ignoreCase = true))
+
+    val interruptedMsg = AccountAuthCoordinator.mapCredentialExceptionMessage(
+      GetCredentialInterruptedException()
+    )
+    assertTrue(interruptedMsg.contains("interrumpió", ignoreCase = true))
   }
 }

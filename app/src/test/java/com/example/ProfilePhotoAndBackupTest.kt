@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -268,6 +269,50 @@ class ProfilePhotoAndBackupTest {
       }
     } finally {
       inMemoryDb.close()
+    }
+  }
+
+  @Test
+  fun resolveHighResPhotoUrl_upgradesGoogleAvatarSizeAndPreservesOtherUrls() {
+    assertEquals(
+      "https://lh3.googleusercontent.com/a/ACg8ocK123=s1024-c",
+      ProfilePhotoStorage.resolveHighResPhotoUrl("https://lh3.googleusercontent.com/a/ACg8ocK123=s96-c")
+    )
+    assertEquals(
+      "https://lh3.googleusercontent.com/a-/AOh14Gj/s1024-c/photo.jpg",
+      ProfilePhotoStorage.resolveHighResPhotoUrl("https://lh3.googleusercontent.com/a-/AOh14Gj/s96-c/photo.jpg")
+    )
+    assertEquals(
+      "file:///data/user/0/com.example/files/profile_photos/avatar.jpg",
+      ProfilePhotoStorage.resolveHighResPhotoUrl("file:///data/user/0/com.example/files/profile_photos/avatar.jpg")
+    )
+    assertEquals(
+      "https://example.com/avatar=s96-c",
+      ProfilePhotoStorage.resolveHighResPhotoUrl("https://example.com/avatar=s96-c")
+    )
+    assertNull(ProfilePhotoStorage.resolveHighResPhotoUrl("   "))
+  }
+
+  @Test
+  fun persistPickedPhotoToInternalStorage_preservesHighResolutionUpTo1600Px() {
+    val largeFile = File(context.cacheDir, "large_1800x1200.jpg")
+    val bmp = Bitmap.createBitmap(1800, 1200, Bitmap.Config.ARGB_8888)
+    bmp.eraseColor(android.graphics.Color.rgb(40, 90, 140))
+    FileOutputStream(largeFile).use { out ->
+      bmp.compress(Bitmap.CompressFormat.JPEG, 95, out)
+    }
+    bmp.recycle()
+
+    try {
+      val durableUri = ProfilePhotoStorage.persistPickedPhotoToInternalStorage(context, Uri.fromFile(largeFile))
+      assertNotNull(durableUri)
+      val savedFile = File(Uri.parse(durableUri).path!!)
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(savedFile.absolutePath, bounds)
+      assertEquals(1600, maxOf(bounds.outWidth, bounds.outHeight))
+      assertTrue(minOf(bounds.outWidth, bounds.outHeight) > 900)
+    } finally {
+      largeFile.delete()
     }
   }
 }

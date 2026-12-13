@@ -105,6 +105,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.BalanceRepository
+import com.example.data.ProfilePhotoStorage
 import com.example.data.StreakFreezeResult
 import com.example.data.db.MissionEntity
 import com.example.domain.CompletionRecord
@@ -829,14 +830,11 @@ fun MainHomeScreen(
       }
     }
 
-    // 5. Panel de Perfil y Ajustes con transición compartida (scale 1.04 -> 1 + fade)
+    // 5. Panel de Perfil y Ajustes con transición compartida avatar <-> tarjeta
     AnimatedVisibility(
       visible = showSettingsScreen,
-      enter = fadeIn(equilibrioTween(220, animScale)) + scaleIn(
-        initialScale = 1.04f,
-        animationSpec = equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
-      ),
-      exit = fadeOut(equilibrioTween(180, animScale))
+      enter = fadeIn(equilibrioTween(300, animScale)),
+      exit = fadeOut(equilibrioTween(320, animScale))
     ) {
       SettingsScreen(
         userProfile = syncedProfile,
@@ -1364,9 +1362,13 @@ internal fun UserAvatarButton(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val context = LocalContext.current
   val interaction = rememberBounceInteractionSource()
   val initial = name.trim().firstOrNull()?.uppercase() ?: "E"
-  var imageLoadFailed by remember(photoUri) { mutableStateOf(false) }
+  val resolvedPhotoUri = remember(photoUri) {
+    ProfilePhotoStorage.resolveHighResPhotoUrl(photoUri)
+  }
+  var imageLoadFailed by remember(resolvedPhotoUri) { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
@@ -1380,9 +1382,14 @@ internal fun UserAvatarButton(
       .testTag(testTag)
   ) {
     Box(contentAlignment = Alignment.Center) {
-      if (!photoUri.isNullOrBlank() && !imageLoadFailed) {
+      if (!resolvedPhotoUri.isNullOrBlank() && !imageLoadFailed) {
         AsyncImage(
-          model = photoUri,
+          model = remember(context, resolvedPhotoUri) {
+            coil.request.ImageRequest.Builder(context)
+              .data(resolvedPhotoUri)
+              .crossfade(false)
+              .build()
+          },
           contentDescription = "Ajustes y perfil",
           contentScale = ContentScale.Crop,
           alignment = BiasAlignment(0f, -0.35f),

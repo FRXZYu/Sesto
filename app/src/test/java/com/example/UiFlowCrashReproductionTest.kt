@@ -9,6 +9,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -486,5 +487,49 @@ class UiFlowCrashReproductionTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
     composeRule.onNodeWithTag("btn_profile_card_edit").assertIsDisplayed()
+  }
+
+  @Test
+  fun profile_card_fills_width_uses_icon_only_edit_and_returns_cleanly_to_hoy() {
+    setHomeContent(onSignOut = {})
+    val avatarBoundsBefore = composeRule.onNodeWithTag("btn_hoy_settings").getUnclippedBoundsInRoot()
+
+    composeRule.onNodeWithTag("btn_hoy_settings").performClick()
+    composeRule.waitForIdle()
+
+    val cardBounds = composeRule.onNodeWithTag("profile_hero_card").getUnclippedBoundsInRoot()
+    val cardW = (cardBounds.right - cardBounds.left).value
+    val cardH = (cardBounds.bottom - cardBounds.top).value
+    assertTrue("Expected full-width card >= 340dp on w411dp, got $cardW", cardW >= 340f)
+    assertTrue("Expected 4:5 aspect ratio, got ${cardH / cardW}", abs((cardH / cardW) - 1.25f) < 0.05f)
+
+    // Botón editar solo icono (sin texto "Editar" ni "Editando" en píldora)
+    val editBounds = composeRule.onNodeWithTag("btn_profile_card_edit").getUnclippedBoundsInRoot()
+    val editW = (editBounds.right - editBounds.left).value
+    val editH = (editBounds.bottom - editBounds.top).value
+    assertTrue("Edit button should be compact square/circle <= 52dp, got ${editW}x$editH", editW <= 52f && editH <= 52f)
+    assertTrue(composeRule.onAllNodesWithText("Editar").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Editando").fetchSemanticsNodes().isEmpty())
+
+    // Nombre y meta en la esquina inferior izquierda dentro de la tarjeta
+    val nameBounds = composeRule.onNodeWithTag("profile_card_name").getUnclippedBoundsInRoot()
+    val goalBounds = composeRule.onNodeWithTag("profile_card_goal_chip").getUnclippedBoundsInRoot()
+    assertTrue(nameBounds.top.value > cardBounds.top.value + (cardH * 0.45f))
+    assertTrue(goalBounds.bottom.value <= cardBounds.bottom.value)
+    assertTrue(abs((nameBounds.left - cardBounds.left).value) <= 28f)
+    assertTrue(abs((goalBounds.left - cardBounds.left).value) <= 28f)
+
+    // Regresar a Hoy deja el avatar exactamente en su posición de origen
+    composeRule.onNodeWithTag("btn_settings_back").performClick()
+    composeRule.waitForIdle()
+    val avatarBoundsAfter = composeRule.onNodeWithTag("btn_hoy_settings").getUnclippedBoundsInRoot()
+    assertTrue(
+      "Avatar left shifted after return: before=${avatarBoundsBefore.left} after=${avatarBoundsAfter.left}",
+      abs((avatarBoundsAfter.left - avatarBoundsBefore.left).value) < 1f
+    )
+    assertTrue(
+      "Avatar top shifted after return: before=${avatarBoundsBefore.top} after=${avatarBoundsAfter.top}",
+      abs((avatarBoundsAfter.top - avatarBoundsBefore.top).value) < 1f
+    )
   }
 }

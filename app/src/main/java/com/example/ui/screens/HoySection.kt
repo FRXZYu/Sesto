@@ -689,32 +689,33 @@ fun HoySection(
         Box(
           modifier = Modifier
             .align(Alignment.TopEnd)
+            .padding(top = 16.dp)
             .graphicsLayer {
               transformOrigin = TransformOrigin(1f, 0f)
               val avatarScale = lerp(1f, 34f / 40f, p)
               scaleX = avatarScale
               scaleY = avatarScale
-              translationY = with(density) { lerp(16.dp.toPx(), 12.dp.toPx(), p) }
+              translationY = with(density) { lerp(0f, (-4).dp.toPx(), p) }
             }
         ) {
           if (sharedTransitionScope != null) {
             AnimatedVisibility(
               visible = !isProfilePanelOpen,
-              enter = fadeIn(equilibrioTween(180, animScale)),
-              exit = fadeOut(equilibrioTween(140, animScale))
+              enter = fadeIn(equilibrioTween(300, animScale)),
+              exit = fadeOut(equilibrioTween(320, animScale))
             ) {
               val sharedAvatarModifier = with(sharedTransitionScope) {
                 Modifier.sharedBounds(
                   sharedContentState = rememberSharedContentState(key = PROFILE_HERO_SHARED_KEY),
                   animatedVisibilityScope = this@AnimatedVisibility,
                   boundsTransform = { _, _ ->
-                    equilibrioSpring(animScale, dampingRatio = 0.8f, stiffness = 380f)
+                    equilibrioSpring(animScale, dampingRatio = 0.88f, stiffness = 420f)
                   },
                   resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                     contentScale = ContentScale.Crop,
                     alignment = BiasAlignment(0f, -0.35f)
                   ),
-                  clipInOverlayDuringTransition = OverlayClip(CircleShape)
+                  clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(28.dp))
                 )
               }
               UserAvatarButton(
