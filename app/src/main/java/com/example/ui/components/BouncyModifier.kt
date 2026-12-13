@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -14,11 +15,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -30,9 +35,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.equilibrioColors
+import kotlinx.coroutines.delay
 
 /**
  * Lee la escala del sistema (Settings.Global.ANIMATOR_DURATION_SCALE).
@@ -82,11 +89,52 @@ fun rememberBounceInteractionSource(): MutableInteractionSource = remember {
 }
 
 /**
+ * Entrada escalonada sutil (30ms por elemento por defecto) respetando Animator Duration Scale.
+ */
+@Composable
+fun StaggeredEntrance(
+  index: Int,
+  modifier: Modifier = Modifier,
+  stepMs: Int = 30,
+  initialOffsetY: Dp = 10.dp,
+  content: @Composable () -> Unit
+) {
+  val animScale = rememberAnimatorDurationScale()
+  val clampedIndex = index.coerceIn(0, 8)
+  var visible by remember { mutableStateOf(animScale <= 0f) }
+
+  LaunchedEffect(clampedIndex, animScale) {
+    if (animScale <= 0f) {
+      visible = true
+    } else if (!visible) {
+      delay((clampedIndex * stepMs * animScale).toLong().coerceAtLeast(0L))
+      visible = true
+    }
+  }
+
+  val progress by animateFloatAsState(
+    targetValue = if (visible) 1f else 0f,
+    animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
+    label = "staggered_entrance_$clampedIndex"
+  )
+  val offsetYPx = with(LocalDensity.current) { initialOffsetY.toPx() }
+
+  Box(
+    modifier = modifier.graphicsLayer {
+      alpha = progress.coerceIn(0f, 1f)
+      translationY = (1f - progress) * offsetYPx
+    }
+  ) {
+    content()
+  }
+}
+
+/**
  * Aplica escala táctil con spring(0.75, 400) respetando Animator Duration Scale.
  */
 fun Modifier.bouncyScale(
   interactionSource: InteractionSource,
-  scaleDown: Float = 0.94f,
+  scaleDown: Float = 0.96f,
   dampingRatio: Float = 0.75f,
   stiffness: Float = 400f
 ): Modifier = composed {
@@ -109,7 +157,7 @@ fun Modifier.bouncyScale(
  * Modificador táctil con animación spring(0.75, 400) para tarjetas sin onClick propio.
  */
 fun Modifier.bouncyClick(
-  scaleDown: Float = 0.94f,
+  scaleDown: Float = 0.96f,
   onClick: (() -> Unit)? = null
 ): Modifier = composed {
   val interactionSource = remember { MutableInteractionSource() }
@@ -139,8 +187,7 @@ fun Modifier.bouncyClick(
 }
 
 /**
- * Checkmark con morphing progresivo al completar una acción.
- * Transiciona suavemente entre un anillo vacío y un círculo sólido con trazo de check.
+ * Checkmark con morphing progresivo y rebote sutil único al completar una acción.
  */
 @Composable
 fun MorphCheckBadge(
@@ -162,8 +209,29 @@ fun MorphCheckBadge(
     animationSpec = equilibrioTween(220, animScale),
     label = "morph_check_ring"
   )
+  var wasChecked by remember { mutableStateOf(checked) }
+  val bounceScale = remember { Animatable(1f) }
+  LaunchedEffect(checked, animScale) {
+    if (checked && !wasChecked && animScale > 0f) {
+      bounceScale.snapTo(1.16f)
+      bounceScale.animateTo(
+        targetValue = 1f,
+        animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
+      )
+    } else if (!checked) {
+      bounceScale.snapTo(1f)
+    }
+    wasChecked = checked
+  }
 
-  Canvas(modifier = modifier.size(size)) {
+  Canvas(
+    modifier = modifier
+      .size(size)
+      .graphicsLayer {
+        scaleX = bounceScale.value
+        scaleY = bounceScale.value
+      }
+  ) {
     val radius = this.size.minDimension / 2f
     val center = Offset(this.size.width / 2f, this.size.height / 2f)
     val clamped = progress.coerceIn(0f, 1f)

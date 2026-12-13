@@ -88,29 +88,11 @@ class NavigationFlowTest {
   }
 
   @Test
-  fun `fresh app starts on Login and transitions through Name then Photo then Questionnaire then Report then Home`() {
+  fun `fresh app starts directly on Questionnaire then Report then Home without login or name gate`() {
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
-    assertTrue(viewModel.uiState.value is AppScreenState.Login)
-
-    // 1. Login with Google (new user) -> NameInput
-    viewModel.onContinueWithGoogle()
-    val afterLogin = viewModel.uiState.value as AppScreenState.Loading
-    assertTrue(afterLogin.nextScreen is AppScreenState.NameInput)
-    viewModel.onLoadingFinished()
-    assertTrue(viewModel.uiState.value is AppScreenState.NameInput)
-
-    // 2. NameInput -> ProfilePhoto -> Questionnaire
-    viewModel.onNameSubmitted("Sofía")
-    viewModel.onLoadingFinished()
-    assertTrue(viewModel.uiState.value is AppScreenState.ProfilePhoto)
-
-    viewModel.onPhotoConfirmed(null)
-    val afterProfile = viewModel.uiState.value as AppScreenState.Loading
-    assertTrue(afterProfile.nextScreen is AppScreenState.Questionnaire)
-    viewModel.onLoadingFinished()
     assertTrue(viewModel.uiState.value is AppScreenState.Questionnaire)
 
-    // 3. Complete 6-question assessment
+    // 1. Complete 6-question assessment
     for (dim in 0..5) {
       viewModel.onScoreChanged(dim, 7)
       viewModel.nextQuestion()
@@ -118,12 +100,51 @@ class NavigationFlowTest {
     val transitioning = viewModel.uiState.value as AppScreenState.TransitioningToReport
     viewModel.onTransitionComplete(transitioning.scores)
 
-    // 4. Hexagon stats report -> Home
+    // 2. Hexagon report -> Home directly (no NameInput / ProfilePhoto gate)
     val report = viewModel.uiState.value as AppScreenState.Report
-    assertTrue(report.isProfileCompleted)
+    assertEquals(false, report.isProfileCompleted)
 
     viewModel.continueFromReport()
+    val home = viewModel.uiState.value as AppScreenState.Home
+    assertEquals("Equilibrio", home.userProfile.name)
+    assertTrue(repository.isProfileCompleted())
+  }
+
+  @Test
+  fun `connecting new cloud account from local Home preserves local progress and syncs to cloud`() = runBlocking {
+    // 1. User completes short onboarding offline
+    val localScores = mapOf(0 to 4, 1 to 6, 2 to 5, 3 to 7, 4 to 8, 5 to 6)
+    repository.saveScores(localScores)
+    repository.saveProfile(UserProfile(name = "Alex"))
+
+    val fakeCloud = FakeCloudSyncGateway(
+      uid = "new_cloud_uid",
+      displayName = "Alex Cloud",
+      email = "alex@ejemplo.com",
+      backupResult = Result.success(null)
+    )
+
+    val viewModel = MainViewModel(app, fakeCloud)
     assertTrue(viewModel.uiState.value is AppScreenState.Home)
+
+    // 2. Open optional cloud save from Settings and cancel cleanly
+    viewModel.openCloudSignInFromHome()
+    assertTrue(viewModel.uiState.value is AppScreenState.Login)
+    viewModel.cancelCloudSignIn()
+    assertTrue(viewModel.uiState.value is AppScreenState.Home)
+
+    // 3. Connect new Google account -> keeps local scores & name and triggers cloud sync
+    viewModel.openCloudSignInFromHome()
+    viewModel.onContinueWithGoogle()
+    val settled = withTimeout(5000) {
+      viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
+    }
+    assertTrue(settled is AppScreenState.Home)
+    val home = settled as AppScreenState.Home
+    assertEquals("Alex", home.userProfile.name)
+    assertEquals(localScores, repository.loadCurrentScores())
+    assertEquals("alex@ejemplo.com", repository.readAppPreferences().accountEmail)
+    assertTrue(fakeCloud.syncCalls >= 1)
   }
 
   @Test
@@ -148,6 +169,8 @@ class NavigationFlowTest {
         "dailyGoalCount" to 4,
         "confirmHabitCompletion" to false,
         "lastGoalChangeReason" to "Mejorar descanso",
+        "equippedThemeId" to "theme_ocre_sol",
+        "equippedFrameId" to "frame_aro_ocre",
         "dailyReminderEnabled" to true,
         "dailyReminderHour" to 21,
         "dailyReminderMinute" to 15,
@@ -209,6 +232,7 @@ class NavigationFlowTest {
     )
 
     val viewModel = MainViewModel(app, fakeCloud)
+    viewModel.openCloudSignInFromHome()
     assertTrue(viewModel.uiState.value is AppScreenState.Login)
 
     viewModel.onContinueWithGoogle()
@@ -219,9 +243,6 @@ class NavigationFlowTest {
     assertTrue("Expected direct Home navigation on cloud restore, got $state", state is AppScreenState.Home)
     val home = state as AppScreenState.Home
     assertEquals("Kirenia Gutierrez", home.userProfile.name)
-    assertEquals("Piscis", home.userProfile.zodiacSign)
-    assertEquals("♓", home.userProfile.zodiacSymbol)
-    assertEquals("Dormir 8 horas y entrenar 4 días", home.userProfile.monthlyGoal)
     assertEquals(setOf(0, 2, 4), home.userProfile.chosenFocusDimensions)
 
     val restoredPrefs = repository.readAppPreferences()
@@ -230,7 +251,8 @@ class NavigationFlowTest {
     assertEquals(4, restoredPrefs.dailyGoalCount)
     assertEquals(false, restoredPrefs.confirmHabitCompletion)
     assertEquals("kirenia@gmail.com", restoredPrefs.accountEmail)
-    assertEquals("Mejorar descanso", restoredPrefs.lastGoalChangeReason)
+    assertEquals("theme_ocre_sol", restoredPrefs.equippedThemeId)
+    assertEquals("frame_aro_ocre", restoredPrefs.equippedFrameId)
 
     val notifPrefs = repository.readNotificationPreferences()
     assertEquals(true, notifPrefs.dailyReminderEnabled)
@@ -251,7 +273,7 @@ class NavigationFlowTest {
   }
 
   @Test
-  fun `new authenticated user without cloud backup goes to NameInput`() = runBlocking {
+  fun `new authenticated user without cloud backup or local assessment goes to Questionnaire`() = runBlocking {
     val fakeCloud = FakeCloudSyncGateway(
       uid = "new_user_uid",
       displayName = "Kirenia Gutierrez",
@@ -260,14 +282,14 @@ class NavigationFlowTest {
     )
 
     val viewModel = MainViewModel(app, fakeCloud)
+    viewModel.openCloudSignInFromHome()
     viewModel.onContinueWithGoogle()
 
     val state = withTimeout(5000) {
       viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
     }
-    val loading = state as AppScreenState.Loading
-    val nameInput = loading.nextScreen as AppScreenState.NameInput
-    assertEquals("Kirenia Gutierrez", nameInput.currentName)
+    assertTrue("Expected Questionnaire for fresh cloud account, got $state", state is AppScreenState.Questionnaire)
+    assertEquals("Kirenia Gutierrez", repository.loadProfile().name)
   }
 
   @Test
@@ -280,6 +302,7 @@ class NavigationFlowTest {
     )
 
     val viewModel = MainViewModel(app, fakeCloud)
+    viewModel.openCloudSignInFromHome()
     viewModel.onContinueWithGoogle()
 
     val state = withTimeout(5000) {
@@ -294,6 +317,7 @@ class NavigationFlowTest {
   @Test
   fun `email auth navigation opens from Login and returns cleanly`() {
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
+    viewModel.openCloudSignInFromHome()
     assertTrue(viewModel.uiState.value is AppScreenState.Login)
 
     viewModel.openEmailAuth()
@@ -342,7 +366,7 @@ class NavigationFlowTest {
     )
 
     val viewModel = MainViewModel(app, fakeCloud)
-    viewModel.openEmailAuth()
+    viewModel.openCloudSignInFromHome(openEmailDirectly = true)
     viewModel.onContinueWithEmail()
 
     val state = withTimeout(5000) {
@@ -351,7 +375,6 @@ class NavigationFlowTest {
     assertTrue("Expected direct Home navigation for email restore, got $state", state is AppScreenState.Home)
     val home = state as AppScreenState.Home
     assertEquals("Kirenia", home.userProfile.name)
-    assertEquals("Meditación diaria", home.userProfile.monthlyGoal)
     assertEquals("kirenia.correo@gmail.com", repository.readAppPreferences().accountEmail)
   }
 
@@ -364,7 +387,7 @@ class NavigationFlowTest {
       backupResult = Result.failure(IllegalStateException("Error de red"))
     )
     val errViewModel = MainViewModel(app, errCloud)
-    errViewModel.openEmailAuth()
+    errViewModel.openCloudSignInFromHome(openEmailDirectly = true)
     errViewModel.onContinueWithEmail()
 
     val errState = withTimeout(5000) {
@@ -380,20 +403,18 @@ class NavigationFlowTest {
       backupResult = Result.success(null)
     )
     val newViewModel = MainViewModel(app, newCloud)
-    newViewModel.openEmailAuth()
+    newViewModel.openCloudSignInFromHome(openEmailDirectly = true)
     newViewModel.onContinueWithEmail()
 
     val nextState = withTimeout(5000) {
       newViewModel.uiState.first { it !is AppScreenState.EmailAuth || !it.isRestoring }
     }
-    val loading = nextState as AppScreenState.Loading
-    val nameInput = loading.nextScreen as AppScreenState.NameInput
-    assertEquals("Carlos", nameInput.currentName)
+    assertTrue(nextState is AppScreenState.Questionnaire)
+    assertEquals("Carlos", repository.loadProfile().name)
   }
 
   @Test
-  fun `continueFromReport opens onboarding when profile is incomplete`() {
-    repository.markSignedIn()
+  fun `continueFromReport completes onboarding into Home even when profile was incomplete`() {
     repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
 
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
@@ -403,13 +424,12 @@ class NavigationFlowTest {
 
     viewModel.continueFromReport()
     val afterContinue = viewModel.uiState.value
-    assertTrue(afterContinue is AppScreenState.Loading)
-    assertTrue((afterContinue as AppScreenState.Loading).nextScreen is AppScreenState.NameInput)
+    assertTrue(afterContinue is AppScreenState.Home)
+    assertTrue(repository.isProfileCompleted())
   }
 
   @Test
   fun `continueFromReport returns directly to Home and preserves active tab when profile is completed`() {
-    repository.markSignedIn()
     repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
     repository.saveProfile(
       UserProfile(
@@ -421,7 +441,7 @@ class NavigationFlowTest {
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     assertTrue(viewModel.uiState.value is AppScreenState.Home)
 
-    // User switches to Logros (tab 2) and opens Estadística Hexagonal
+    // User switches to Logros (tab 2) and opens Tu hexágono
     viewModel.selectHomeTab(HomeTab.LOGROS.index)
     assertEquals(2, viewModel.selectedHomeTab.value)
 
@@ -504,7 +524,6 @@ class NavigationFlowTest {
     }
     assertEquals(null, MainActivity.resolveTargetTabFromIntent(invalidIntent))
 
-    repository.markSignedIn()
     repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
 
@@ -542,6 +561,7 @@ class NavigationFlowTest {
     }
 
     val viewModel = MainViewModel(app, slowCloud)
+    viewModel.openCloudSignInFromHome()
     viewModel.onContinueWithGoogle()
     viewModel.onContinueWithGoogle()
     assertEquals(1, fetchCount)

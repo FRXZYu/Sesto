@@ -2,15 +2,8 @@ package com.example.ui.screens
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,6 +76,7 @@ import androidx.compose.ui.util.lerp
 import com.example.model.GamificationStats
 import com.example.model.UserProfile
 import com.example.ui.components.MorphCheckBadge
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
 import com.example.ui.components.equilibrioTween
@@ -292,14 +285,15 @@ fun LogrosSection(
 
       // 2. Tarjeta Hero de Nivel y EXP (M3 editorial oscura)
       item(key = "logros_level_hero") {
-        Surface(
-          shape = RoundedCornerShape(28.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("card_logros_level")
-        ) {
+        StaggeredEntrance(index = 0) {
+          Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("card_logros_level")
+          ) {
           Column(modifier = Modifier.padding(20.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -431,22 +425,24 @@ fun LogrosSection(
             }
           }
         }
+        }
       }
 
       // 3. Franja "Siguiente insignia" con barra de progreso
       item(key = "logros_next_badge_strip") {
-        if (nextBadge != null) {
-          val nextProgressAnim by animateFloatAsState(
-            targetValue = nextBadge.progressFraction,
-            animationSpec = equilibrioTween(500, animScale),
-            label = "next_badge_progress"
-          )
-          Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = eqColors.surfaceCard,
-            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-            modifier = Modifier.fillMaxWidth()
-          ) {
+        StaggeredEntrance(index = 1) {
+          if (nextBadge != null) {
+            val nextProgressAnim by animateFloatAsState(
+              targetValue = nextBadge.progressFraction,
+              animationSpec = equilibrioTween(500, animScale),
+              label = "next_badge_progress"
+            )
+            Surface(
+              shape = RoundedCornerShape(22.dp),
+              color = eqColors.surfaceCard,
+              border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+              modifier = Modifier.fillMaxWidth()
+            ) {
             Column(modifier = Modifier.padding(18.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -577,6 +573,7 @@ fun LogrosSection(
               }
             }
           }
+          }
         }
       }
 
@@ -603,22 +600,23 @@ fun LogrosSection(
       }
 
       item(key = "logros_badges_grid_content") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          badges.chunked(2).forEach { pair ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              pair.forEach { badge ->
-                BadgeGridCard(
-                  badge = badge,
-                  animScale = animScale,
-                  modifier = Modifier.weight(1f),
-                  onClick = { selectedBadgeForSheet = badge }
-                )
-              }
-              if (pair.size == 1) {
-                Spacer(modifier = Modifier.weight(1f))
+        StaggeredEntrance(index = 2) {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            badges.chunked(2).forEach { pair ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                pair.forEach { badge ->
+                  BadgeGridCard(
+                    badge = badge,
+                    modifier = Modifier.weight(1f),
+                    onClick = { selectedBadgeForSheet = badge }
+                  )
+                }
+                if (pair.size == 1) {
+                  Spacer(modifier = Modifier.weight(1f))
+                }
               }
             }
           }
@@ -813,42 +811,16 @@ fun LogrosSection(
 @Composable
 private fun BadgeGridCard(
   badge: AchievementBadgeItem,
-  animScale: Float,
   modifier: Modifier = Modifier,
   onClick: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val interaction = rememberBounceInteractionSource()
 
-  // Barrido sutil para insignias desbloqueadas
-  val infiniteTransition = rememberInfiniteTransition(label = "badge_shimmer")
-  val shimmerOffset by infiniteTransition.animateFloat(
-    initialValue = -1f,
-    targetValue = 2f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(2800, easing = LinearEasing),
-      repeatMode = RepeatMode.Restart
-    ),
-    label = "shimmer_offset"
-  )
-
-  val borderBrush = if (badge.unlocked && animScale > 0f) {
-    Brush.linearGradient(
-      colors = listOf(
-        eqColors.hairlineBorder,
-        eqColors.accentPrimary.copy(alpha = 0.7f),
-        eqColors.hairlineBorder
-      ),
-      start = androidx.compose.ui.geometry.Offset(shimmerOffset * 150f, 0f),
-      end = androidx.compose.ui.geometry.Offset((shimmerOffset + 1f) * 150f, 150f)
-    )
+  val borderColor = if (badge.unlocked) {
+    eqColors.accentPrimary.copy(alpha = 0.45f)
   } else {
-    Brush.linearGradient(
-      colors = listOf(
-        if (badge.unlocked) eqColors.accentPrimary.copy(alpha = 0.4f) else eqColors.hairlineBorder.copy(alpha = 0.5f),
-        if (badge.unlocked) eqColors.accentPrimary.copy(alpha = 0.4f) else eqColors.hairlineBorder.copy(alpha = 0.5f)
-      )
-    )
+    eqColors.hairlineBorder.copy(alpha = 0.5f)
   }
 
   Surface(
@@ -856,10 +828,10 @@ private fun BadgeGridCard(
     interactionSource = interaction,
     shape = RoundedCornerShape(20.dp),
     color = if (badge.unlocked) eqColors.surfaceCard else eqColors.offDayCard.copy(alpha = 0.45f),
-    border = BorderStroke(0.8.dp, borderBrush),
+    border = BorderStroke(0.8.dp, borderColor),
     modifier = modifier
       .alpha(if (badge.unlocked) 1f else 0.58f)
-      .bouncyScale(interaction, scaleDown = 0.95f)
+      .bouncyScale(interaction, scaleDown = 0.96f)
       .testTag("logros_badge_${badge.id}")
   ) {
     Column(

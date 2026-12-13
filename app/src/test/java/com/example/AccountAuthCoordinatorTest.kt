@@ -23,10 +23,12 @@ import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,16 +133,24 @@ class AccountAuthCoordinatorTest {
   }
 
   @Test
-  fun viewModel_persistsNameAndUpdatesProfilePhotoFromHome() {
+  fun viewModel_persistsNameAndUpdatesProfilePhotoFromHome() = runBlocking {
     val vm = MainViewModel(app, FakeCloudSyncGateway())
+    assertTrue(vm.uiState.value is AppScreenState.Questionnaire)
 
-    vm.onContinueWithGoogle()
-    vm.onLoadingFinished()
-    assertTrue(vm.uiState.value is AppScreenState.NameInput)
+    for (step in 0 until 6) {
+      vm.onScoreChanged(step, 8)
+      vm.nextQuestion()
+    }
+    val transitioning = vm.uiState.value as AppScreenState.TransitioningToReport
+    vm.onTransitionComplete(transitioning.scores)
+    vm.continueFromReport()
 
-    vm.onNameSubmitted("Elena")
-    vm.onLoadingFinished()
-    assertTrue(vm.uiState.value is AppScreenState.ProfilePhoto)
+    val initialHome = vm.uiState.value as AppScreenState.Home
+    assertEquals("Equilibrio", initialHome.userProfile.name)
+
+    vm.onUpdateProfileIdentity("Elena", "", "")
+    val renamedHome = vm.uiState.value as AppScreenState.Home
+    assertEquals("Elena", renamedHome.userProfile.name)
 
     val tempPhoto = File(app.cacheDir, "vm_photo_test.jpg")
     val bmp = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
@@ -148,36 +158,20 @@ class AccountAuthCoordinatorTest {
     bmp.recycle()
 
     try {
-      vm.onPhotoConfirmed(Uri.fromFile(tempPhoto).toString())
-      vm.onLoadingFinished()
-      assertTrue(vm.uiState.value is AppScreenState.Questionnaire)
+      vm.onUpdateProfilePhoto(Uri.fromFile(tempPhoto).toString())
+      val updatedHome = withTimeout(5000) {
+        vm.uiState.first { (it as? AppScreenState.Home)?.userProfile?.photoUri != null }
+      } as AppScreenState.Home
+      assertNotNull(updatedHome.userProfile.photoUri)
+      assertTrue(File(Uri.parse(updatedHome.userProfile.photoUri).path!!).exists())
 
-      for (step in 0 until 6) {
-        vm.onScoreChanged(step, 8)
-        vm.nextQuestion()
-      }
-      val transitioning = vm.uiState.value as AppScreenState.TransitioningToReport
-      vm.onTransitionComplete(transitioning.scores)
-      vm.continueFromReport()
-      vm.onLoadingFinished()
-
-      val home = vm.uiState.value as AppScreenState.Home
-      assertEquals("Elena", home.userProfile.name)
-      assertNotNull(home.userProfile.photoUri)
-
-      // Actualiza la foto directamente desde Home/Ajustes
-      val secondPhoto = File(app.cacheDir, "vm_photo_test_2.jpg")
-      val bmp2 = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-      FileOutputStream(secondPhoto).use { out -> bmp2.compress(Bitmap.CompressFormat.JPEG, 85, out) }
-      bmp2.recycle()
-      try {
-        vm.onUpdateProfilePhoto(Uri.fromFile(secondPhoto).toString())
-        val updatedHome = vm.uiState.value as AppScreenState.Home
-        assertNotNull(updatedHome.userProfile.photoUri)
-        assertTrue(File(Uri.parse(updatedHome.userProfile.photoUri).path!!).exists())
-      } finally {
-        secondPhoto.delete()
-      }
+      // Conectar Google opcional desde Home mantiene nombre y foto locales
+      vm.openCloudSignInFromHome()
+      assertTrue(vm.uiState.value is AppScreenState.Login)
+      vm.onContinueWithGoogle()
+      val connectedHome = vm.uiState.value as AppScreenState.Home
+      assertEquals("Elena", connectedHome.userProfile.name)
+      assertNotNull(connectedHome.userProfile.photoUri)
     } finally {
       tempPhoto.delete()
     }

@@ -211,13 +211,21 @@ class UiFlowCrashReproductionTest {
     composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     composeRule.waitForIdle()
 
-    // Sincronización: una sola cuenta, sin editar correo duplicado ni cerrar sesión
+    // Sincronización en modo local: ofrece Guardar en la nube con Google o Correo, sin duplicar campo email
     composeRule.onNodeWithTag("settings_section_sync").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("sync_single_account_email").assertIsDisplayed()
-    composeRule.onNodeWithTag("btn_sync_now").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_sync_connect_google").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_sync_connect_email").performScrollTo().assertIsDisplayed()
     assertTrue(composeRule.onAllNodesWithTag("input_sync_email").fetchSemanticsNodes().isEmpty())
     assertTrue(composeRule.onAllNodesWithTag("btn_sign_out").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("btn_settings_back").performClick()
+    composeRule.waitForIdle()
+
+    // Tienda EXP: muestra saldo y cosméticos
+    composeRule.onNodeWithTag("settings_section_shop").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("shop_exp_balance").assertIsDisplayed()
     composeRule.onNodeWithTag("btn_settings_back").performClick()
     composeRule.waitForIdle()
 
@@ -428,9 +436,11 @@ class UiFlowCrashReproductionTest {
     assertTrue(composeRule.onAllNodesWithTag("quick_action_goal").fetchSemanticsNodes().isEmpty())
     assertTrue(composeRule.onAllNodesWithTag("quick_action_appearance").fetchSemanticsNodes().isEmpty())
 
-    composeRule.onNodeWithTag("settings_section_profile").assertIsDisplayed()
-    composeRule.onNodeWithTag("settings_section_sync").assertIsDisplayed()
-    composeRule.onNodeWithTag("settings_section_appearance").assertIsDisplayed()
+    composeRule.onNodeWithTag("card_save_in_cloud").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_profile").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_shop").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_sync").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_section_appearance").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("settings_section_notifications").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("settings_section_habits").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("settings_section_updates").performScrollTo().assertIsDisplayed()

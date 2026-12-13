@@ -77,6 +77,7 @@ fun CompactHexagonProgress(
   sizeDp: Dp = 68.dp,
   onClick: (() -> Unit)? = null
 ) {
+  val animScale = rememberAnimatorDurationScale()
   val animatedValues = (0..5).map { index ->
     val rawScore = scores[index]
     val targetVal = if (rawScore != null) {
@@ -88,10 +89,7 @@ fun CompactHexagonProgress(
     }
     animateFloatAsState(
       targetValue = targetVal,
-      animationSpec = spring(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMediumLow
-      ),
+      animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
       label = "compact_hex_$index"
     ).value
   }
@@ -200,15 +198,13 @@ fun ExpandedHexagonRadarChart(
     mutableStateOf(if (previousScores != null) HexagonViewMode.OVERLAY else HexagonViewMode.CURRENT)
   }
 
+  val animScale = rememberAnimatorDurationScale()
   // Animate current scores
   val animatedCurrentScores = (0..5).map { index ->
     val score = scores[index] ?: 5
     animateFloatAsState(
       targetValue = (score / 10f).coerceIn(0.12f, 1f),
-      animationSpec = spring(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMediumLow
-      ),
+      animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
       label = "current_score_$index"
     ).value
   }
@@ -218,10 +214,7 @@ fun ExpandedHexagonRadarChart(
     val score = previousScores?.get(index) ?: 5
     animateFloatAsState(
       targetValue = (score / 10f).coerceIn(0.12f, 1f),
-      animationSpec = spring(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMediumLow
-      ),
+      animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
       label = "prev_score_$index"
     ).value
   }
@@ -518,8 +511,9 @@ fun ExpandedHexagonRadarChart(
           onClick = { onDimensionSelect(dim.index) },
           interactionSource = chipInteraction,
           shape = RoundedCornerShape(18.dp),
-          color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
-          modifier = Modifier.bouncyScale(chipInteraction, scaleDown = 0.95f)
+          color = if (isSelected) dimColor.copy(alpha = 0.22f) else eqColors.surfaceVariant,
+          border = if (isSelected) androidx.compose.foundation.BorderStroke(1.dp, dimColor) else null,
+          modifier = Modifier.bouncyScale(chipInteraction, scaleDown = 0.96f)
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -529,19 +523,19 @@ fun ExpandedHexagonRadarChart(
               modifier = Modifier
                 .size(10.dp)
                 .clip(CircleShape)
-                .background(if (isSelected) eqColors.onAccentPrimary else dimColor)
+                .background(dimColor)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
               text = dim.title,
               style = MaterialTheme.typography.labelLarge,
-              color = if (isSelected) eqColors.onAccentPrimary else eqColors.textPrimary
+              color = if (isSelected) eqColors.textPrimary else eqColors.textPrimary
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
               text = "$score",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-              color = if (isSelected) eqColors.onAccentPrimary else eqColors.textSecondary
+              color = if (isSelected) dimColor else eqColors.textSecondary
             )
 
             // Delta badge (vs previous response)
@@ -551,7 +545,6 @@ fun ExpandedHexagonRadarChart(
                 text = if (delta > 0) "+$delta" else "$delta",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = when {
-                  isSelected -> eqColors.onAccentPrimary.copy(alpha = 0.85f)
                   delta > 0 -> eqColors.successText
                   else -> eqColors.alertText
                 }
@@ -571,10 +564,11 @@ private fun ViewModeButton(
   onClick: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
   val interaction = rememberBounceInteractionSource()
   val bg by androidx.compose.animation.animateColorAsState(
     targetValue = if (isSelected) eqColors.accentPrimary else Color.Transparent,
-    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+    animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
     label = "view_mode_bg_$title"
   )
   Surface(
@@ -582,7 +576,7 @@ private fun ViewModeButton(
     interactionSource = interaction,
     shape = RoundedCornerShape(12.dp),
     color = bg,
-    modifier = Modifier.bouncyScale(interaction, scaleDown = 0.93f)
+    modifier = Modifier.bouncyScale(interaction, scaleDown = 0.96f)
   ) {
     Box(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -860,21 +854,21 @@ fun DualLayerHexagonRadarChart(
             val dimColor = eqColors.dimensionColor(i)
             if (isSelected) {
               drawCircle(
-                color = dimColor.copy(alpha = 0.24f),
-                radius = 10.dp.toPx(),
+                color = dimColor.copy(alpha = 0.26f),
+                radius = 11.dp.toPx(),
                 center = pt
               )
             }
             drawCircle(
               color = eqColors.radarVertexRing,
-              radius = if (isSelected) 4.5.dp.toPx() else 3.dp.toPx(),
+              radius = if (isSelected) 4.8.dp.toPx() else 3.4.dp.toPx(),
               center = pt
             )
             drawCircle(
-              color = if (isSelected) dimColor else eqColors.radarDashed,
-              radius = if (isSelected) 3.4.dp.toPx() else 2.2.dp.toPx(),
+              color = if (hasRealData) dimColor.copy(alpha = 0.55f) else dimColor,
+              radius = if (isSelected) 3.6.dp.toPx() else 2.4.dp.toPx(),
               center = pt,
-              style = if (isSelected) Fill else Stroke(width = 1.1.dp.toPx())
+              style = if (isSelected || !hasRealData) Fill else Stroke(width = 1.2.dp.toPx())
             )
           }
         }
@@ -928,39 +922,40 @@ fun DualLayerHexagonRadarChart(
 
               if (isSelected) {
                 drawCircle(
-                  color = dimColor.copy(alpha = 0.24f),
-                  radius = 11.dp.toPx(),
+                  color = dimColor.copy(alpha = 0.26f),
+                  radius = 12.dp.toPx(),
                   center = point
                 )
               }
               drawCircle(
                 color = eqColors.radarVertexRing,
-                radius = 4.5.dp.toPx(),
+                radius = 5.dp.toPx(),
                 center = point
               )
               drawCircle(
                 color = dimColor,
-                radius = 3.5.dp.toPx(),
+                radius = 3.8.dp.toPx(),
                 center = point
               )
             }
           }
         }
 
-        // Etiquetas de los 6 vértices alrededor del hexágono
+        // Etiquetas de los 6 vértices alrededor del hexágono con matiz por dimensión
         if (showVertexLabels && safeLabelAlpha > 0.02f) {
           val labelRadius = maxRadius + 20.dp.toPx()
           dimensions.forEach { dim ->
             val i = dim.index
             val angle = -PI / 2 + i * (PI / 3)
             val isSelected = selectedDimensionIndex == i
+            val dimColor = eqColors.dimensionColor(i)
             val scoreText = if (hasRealData) {
               "${(realScores[i] ?: 0f).toInt()}"
             } else {
               "${perceivedScores[i] ?: 5}"
             }
             val labelText = "${dim.title} · $scoreText"
-            val baseColor = if (isSelected) eqColors.accentPrimary else eqColors.textSecondary
+            val baseColor = if (isSelected) dimColor else eqColors.textSecondary
             val measured = textMeasurer.measure(
               text = labelText,
               style = labelStyleBase.copy(
@@ -985,6 +980,16 @@ fun DualLayerHexagonRadarChart(
               sinVal > 0.5 -> anchorY - measured.size.height * 0.15f
               else -> anchorY - measured.size.height / 2f
             }.coerceIn(0f, (size.height - measured.size.height).coerceAtLeast(0f))
+
+            val dotX = (drawX - 6.dp.toPx()).coerceAtLeast(3.dp.toPx())
+            val dotY = drawY + measured.size.height / 2f
+            if (drawX >= 8.dp.toPx()) {
+              drawCircle(
+                color = dimColor.copy(alpha = safeLabelAlpha),
+                radius = 2.6.dp.toPx(),
+                center = Offset(dotX, dotY)
+              )
+            }
 
             drawText(
               textLayoutResult = measured,
@@ -1032,8 +1037,9 @@ fun DualLayerHexagonRadarChart(
             onClick = { onDimensionSelect(dim.index) },
             interactionSource = dualChipInteraction,
             shape = RoundedCornerShape(12.dp),
-            color = if (isSelected) eqColors.accentPrimary else eqColors.surfaceVariant,
-            modifier = Modifier.bouncyScale(dualChipInteraction, scaleDown = 0.95f)
+            color = if (isSelected) dimColor.copy(alpha = 0.22f) else eqColors.surfaceVariant,
+            border = if (isSelected) androidx.compose.foundation.BorderStroke(1.dp, dimColor) else null,
+            modifier = Modifier.bouncyScale(dualChipInteraction, scaleDown = 0.96f)
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1043,31 +1049,31 @@ fun DualLayerHexagonRadarChart(
                 modifier = Modifier
                   .size(8.dp)
                   .clip(CircleShape)
-                  .background(if (isSelected) eqColors.onAccentPrimary else dimColor)
+                  .background(dimColor)
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
                 text = dim.title,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isSelected) eqColors.onAccentPrimary else eqColors.textPrimary
+                color = eqColors.textPrimary
               )
               Spacer(modifier = Modifier.width(6.dp))
               if (hasRealData) {
                 Text(
                   text = "$real",
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = if (isSelected) eqColors.onAccentPrimary else eqColors.accentPrimary
+                  color = dimColor
                 )
                 Text(
                   text = " / $perceived",
                   style = MaterialTheme.typography.labelSmall,
-                  color = if (isSelected) eqColors.onAccentPrimary.copy(alpha = 0.75f) else eqColors.textSecondary
+                  color = eqColors.textSecondary
                 )
               } else {
                 Text(
                   text = "$perceived",
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = if (isSelected) eqColors.onAccentPrimary else eqColors.textSecondary
+                  color = if (isSelected) dimColor else eqColors.textSecondary
                 )
               }
             }

@@ -81,6 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.model.AssessmentReport
 import com.example.model.BalanceMission
 import com.example.model.DimensionsProvider
@@ -88,6 +92,7 @@ import com.example.model.GamificationStats
 import com.example.model.LifeDimension
 import com.example.ui.components.EquilibrioCardSkeleton
 import com.example.ui.components.MorphCheckBadge
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.WeeklyChallengeCard
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
@@ -349,7 +354,7 @@ fun MissionsSection(
                 border = BorderStroke(0.8.dp, if (isSelected) eqColors.ctaPill else eqColors.hairlineBorder),
                 modifier = Modifier
                   .minimumInteractiveComponentSize()
-                  .bouncyScale(chipInteraction, scaleDown = 0.94f)
+                  .bouncyScale(chipInteraction, scaleDown = 0.96f)
                   .testTag("mission_category_$index")
               ) {
                 Text(
@@ -462,18 +467,20 @@ fun MissionsSection(
         // (a) Reto de la semana
         if (weeklyChallenge != null) {
           item(key = "weekly_challenge_featured") {
-            WeeklyChallengeCard(
-              challenge = weeklyChallenge,
-              isAccepted = isWeeklyChallengeAccepted,
-              isCompleted = weeklyChallenge.isCompleted,
-              onAcceptChallenge = {
-                if (!acceptChallengeTapped && !isWeeklyChallengeAccepted) {
-                  acceptChallengeTapped = true
-                  onAcceptWeeklyChallenge(weeklyChallenge)
-                }
-              },
-              onViewDetails = { onViewMissionDetails(weeklyChallenge) }
-            )
+            StaggeredEntrance(index = 0) {
+              WeeklyChallengeCard(
+                challenge = weeklyChallenge,
+                isAccepted = isWeeklyChallengeAccepted,
+                isCompleted = weeklyChallenge.isCompleted,
+                onAcceptChallenge = {
+                  if (!acceptChallengeTapped && !isWeeklyChallengeAccepted) {
+                    acceptChallengeTapped = true
+                    onAcceptWeeklyChallenge(weeklyChallenge)
+                  }
+                },
+                onViewDetails = { onViewMissionDetails(weeklyChallenge) }
+              )
+            }
           }
         }
 
@@ -483,36 +490,38 @@ fun MissionsSection(
             val railState = rememberLazyListState()
             val snapBehavior = rememberSnapFlingBehavior(lazyListState = railState)
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = "Enfoque prioritario",
-                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                  color = eqColors.textPrimary
-                )
-                Text(
-                  text = "${priorityGroup.size} sugeridas",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = eqColors.textTertiary
-                )
-              }
+            StaggeredEntrance(index = 1) {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Enfoque prioritario",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = eqColors.textPrimary
+                  )
+                  Text(
+                    text = "${priorityGroup.size} sugeridas",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = eqColors.textTertiary
+                  )
+                }
 
-              LazyRow(
-                state = railState,
-                flingBehavior = snapBehavior,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-              ) {
-                itemsIndexed(priorityGroup, key = { idx, it -> "rail_${idx}_${it.id}" }) { _, mission ->
-                  Box(modifier = Modifier.width(railCardWidth)) {
-                    CompactMissionCard(
-                      mission = mission,
-                      onContinue = { onViewMissionDetails(mission) }
-                    )
+                LazyRow(
+                  state = railState,
+                  flingBehavior = snapBehavior,
+                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  itemsIndexed(priorityGroup, key = { idx, it -> "rail_${idx}_${it.id}" }) { _, mission ->
+                    Box(modifier = Modifier.width(railCardWidth)) {
+                      CompactMissionCard(
+                        mission = mission,
+                        onContinue = { onViewMissionDetails(mission) }
+                      )
+                    }
                   }
                 }
               }
@@ -522,41 +531,43 @@ fun MissionsSection(
 
         // (c) Rejilla 2x3 de Dimensiones: cada tile abre ModalBottomSheet con sus misiones
         item(key = "dimensions_grid_section") {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = "Dimensiones de equilibrio",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = eqColors.textPrimary
-              )
-              Text(
-                text = "Toca para explorar",
-                style = MaterialTheme.typography.labelSmall,
-                color = eqColors.textTertiary
-              )
-            }
-
-            // 3 filas x 2 columnas = 6 dimensiones
-            dimensions.chunked(2).forEach { pair ->
+          StaggeredEntrance(index = 2) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                pair.forEach { dim ->
-                  val dimCount = missions.count { it.dimensionIndex == dim.index && !it.isCompleted }
-                  DimensionCatalogTile(
-                    dimension = dim,
-                    count = dimCount,
-                    modifier = Modifier.weight(1f),
-                    onClick = { selectedDimensionForSheet = dim }
-                  )
-                }
-                if (pair.size == 1) {
-                  Spacer(modifier = Modifier.weight(1f))
+                Text(
+                  text = "Dimensiones de equilibrio",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = eqColors.textPrimary
+                )
+                Text(
+                  text = "Toca para explorar",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = eqColors.textTertiary
+                )
+              }
+
+              // 3 filas x 2 columnas = 6 dimensiones
+              dimensions.chunked(2).forEach { pair ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                  pair.forEach { dim ->
+                    val dimCount = missions.count { it.dimensionIndex == dim.index && !it.isCompleted }
+                    DimensionCatalogTile(
+                      dimension = dim,
+                      count = dimCount,
+                      modifier = Modifier.weight(1f),
+                      onClick = { selectedDimensionForSheet = dim }
+                    )
+                  }
+                  if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                  }
                 }
               }
             }
@@ -565,44 +576,46 @@ fun MissionsSection(
 
         // (d) Fila Guardadas / Creadas
         item(key = "collections_row_section") {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              text = "Tus listas",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-              color = eqColors.textPrimary
-            )
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              CollectionSummaryTile(
-                title = "Guardadas",
-                count = savedMissions.size,
-                icon = Icons.Outlined.BookmarkBorder,
-                accentColor = eqColors.accentPrimary,
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("collection_saved"),
-                onClick = {
-                  selectedCollectionTitle = "Misiones guardadas"
-                  selectedCollectionMissions = savedMissions
-                }
+          StaggeredEntrance(index = 3) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                text = "Tus listas",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.textPrimary
               )
 
-              CollectionSummaryTile(
-                title = "Tus creaciones",
-                count = customMissions.size,
-                icon = Icons.Outlined.AutoAwesome,
-                accentColor = eqColors.accentPrimary,
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("collection_custom"),
-                onClick = {
-                  selectedCollectionTitle = "Tus creaciones"
-                  selectedCollectionMissions = customMissions
-                }
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                CollectionSummaryTile(
+                  title = "Guardadas",
+                  count = savedMissions.size,
+                  icon = Icons.Outlined.BookmarkBorder,
+                  accentColor = eqColors.accentPrimary,
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("collection_saved"),
+                  onClick = {
+                    selectedCollectionTitle = "Misiones guardadas"
+                    selectedCollectionMissions = savedMissions
+                  }
+                )
+
+                CollectionSummaryTile(
+                  title = "Tus creaciones",
+                  count = customMissions.size,
+                  icon = Icons.Outlined.AutoAwesome,
+                  accentColor = eqColors.accentPrimary,
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("collection_custom"),
+                  onClick = {
+                    selectedCollectionTitle = "Tus creaciones"
+                    selectedCollectionMissions = customMissions
+                  }
+                )
+              }
             }
           }
         }
@@ -709,7 +722,7 @@ fun MissionsSection(
               translationY = with(density) { lerp(12.dp.toPx(), 8.dp.toPx(), p) }
             }
             .minimumInteractiveComponentSize()
-            .bouncyScale(createBtnInteraction, scaleDown = 0.93f)
+            .bouncyScale(createBtnInteraction, scaleDown = 0.96f)
             .testTag("btn_missions_create")
         ) {
           Row(
@@ -901,7 +914,7 @@ private fun DimensionCatalogTile(
     interactionSource = interaction,
     shape = RoundedCornerShape(20.dp),
     color = eqColors.surfaceCard,
-    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    border = BorderStroke(0.8.dp, dimColor.copy(alpha = 0.24f)),
     modifier = modifier
       .bouncyScale(interaction, scaleDown = 0.96f)
       .testTag("dim_tile_${dimension.index}")
@@ -1034,18 +1047,44 @@ private fun CollectionSummaryTile(
 @Composable
 private fun EmptyExploreNote(message: String) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
+  val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lottie_empty_serenity))
   Surface(
     shape = RoundedCornerShape(18.dp),
     color = eqColors.surfaceCard,
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = Modifier.fillMaxWidth()
   ) {
-    Text(
-      text = message,
-      style = MaterialTheme.typography.bodyMedium,
-      color = eqColors.textSecondary,
-      modifier = Modifier.padding(16.dp)
-    )
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      if (composition != null) {
+        Box(
+          modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(eqColors.surfaceVariant),
+          contentAlignment = Alignment.Center
+        ) {
+          LottieAnimation(
+            composition = composition,
+            isPlaying = animScale > 0f,
+            iterations = 1,
+            modifier = Modifier.size(36.dp)
+          )
+        }
+      }
+      Text(
+        text = message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = eqColors.textSecondary,
+        modifier = Modifier.weight(1f)
+      )
+    }
   }
 }
 
@@ -1056,6 +1095,7 @@ internal fun CompactMissionCard(
 ) {
   val eqColors = MaterialTheme.equilibrioColors
   val animScale = rememberAnimatorDurationScale()
+  val dimColor = eqColors.dimensionColor(mission.dimensionIndex)
   val cardInteraction = rememberBounceInteractionSource()
   val btnInteraction = rememberBounceInteractionSource()
 
@@ -1085,7 +1125,7 @@ internal fun CompactMissionCard(
     modifier = Modifier
       .fillMaxWidth()
       .alpha(if (isOffDayHabit) 0.64f else 1f)
-      .bouncyScale(cardInteraction, scaleDown = 0.98f)
+      .bouncyScale(cardInteraction, scaleDown = 0.96f)
       .testTag("mission_card_${mission.id}")
   ) {
     Row(
@@ -1107,6 +1147,13 @@ internal fun CompactMissionCard(
               checkedContainerColor = eqColors.completedBadge,
               checkedMarkColor = eqColors.completedTitle
             )
+          } else {
+            Box(
+              modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(if (isOffDayHabit) eqColors.completedSubtitle else dimColor)
+            )
           }
 
           Text(
@@ -1115,7 +1162,7 @@ internal fun CompactMissionCard(
               fontWeight = FontWeight.Bold,
               letterSpacing = 0.5.sp
             ),
-            color = if (mission.isCompleted || isOffDayHabit) eqColors.completedSubtitle else eqColors.accentText
+            color = if (mission.isCompleted || isOffDayHabit) eqColors.completedSubtitle else dimColor
           )
 
           if (mission.isHabit || mission.isCustom) {
@@ -1130,7 +1177,7 @@ internal fun CompactMissionCard(
             Icon(
               imageVector = Icons.Default.Bookmark,
               contentDescription = "Guardada",
-              tint = eqColors.accentPrimary,
+              tint = dimColor,
               modifier = Modifier.size(12.dp)
             )
           }
@@ -1187,7 +1234,7 @@ internal fun CompactMissionCard(
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
           modifier = Modifier
             .height(36.dp)
-            .bouncyScale(btnInteraction, scaleDown = 0.94f)
+            .bouncyScale(btnInteraction, scaleDown = 0.96f)
             .testTag("btn_continue_mission_${mission.id}")
         ) {
           Text(

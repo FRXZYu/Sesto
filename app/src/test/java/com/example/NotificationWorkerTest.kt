@@ -76,17 +76,20 @@ class NotificationWorkerTest {
 
   @Test
   fun testNotificationCopyAndSchedulerConstraintsAndDelay() {
+    assertEquals("Tu misión de Descanso te espera", NotificationHelper.buildDailyReminderTitle("Descanso"))
+    assertEquals("Tu misión de hoy te espera", NotificationHelper.buildDailyReminderTitle(null))
+
     assertNull(NotificationHelper.buildDailyReminderMessage(0))
     assertEquals(
-      "Tu momento de equilibrio: hoy tienes 1 misión pendiente",
+      "Hoy tienes 1 misión pendiente",
       NotificationHelper.buildDailyReminderMessage(1)
     )
     assertEquals(
-      "Tu momento de equilibrio: hoy tienes 3 misiones pendientes",
+      "Hoy tienes 3 misiones pendientes",
       NotificationHelper.buildDailyReminderMessage(3)
     )
     assertEquals(
-      "Tu racha de 5 días vive hasta medianoche \uD83D\uDD25",
+      "Tu racha de 5 días sigue viva hasta medianoche \uD83D\uDD25",
       NotificationHelper.buildStreakGuardianMessage(5)
     )
 

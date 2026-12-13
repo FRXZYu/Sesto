@@ -104,71 +104,71 @@ object WeeklyChallengeProvider {
         durationMinutes = 50
       ),
       WeeklyTemplate(
-        title = "Sesión completa de movilidad y fuerza amable",
-        summary = "45 min de calentamiento, circuito suave y relajación corporal.",
-        description = "Mover grandes grupos musculares de forma progresiva fortalece el cuerpo sin agotamiento extremo.",
+        title = "Movilidad y fuerza suave",
+        summary = "45 min de calentamiento, circuito suave y estiramientos.",
+        description = "Mover el cuerpo de forma progresiva te activa sin dejarte agotado.",
         steps = listOf(
-          "Prepara un espacio despejado y música tranquila durante 5 minutos.",
-          "Realiza 10 minutos de movilidad articular de cuello, espalda y cadera.",
+          "Prepara un espacio despejado y pon música tranquila.",
+          "Dedica 10 minutos a movilidad de cuello, espalda y cadera.",
           "Completa 20 minutos de ejercicios suaves (sentadillas, planchas apoyadas y remos).",
-          "Cierra con 10 minutos de estiramiento profundo y respiración nasal."
+          "Cierra con 10 minutos de estiramientos y respiración lenta."
         ),
-        benefit = "Aumenta la energía corporal y previene rigidez postural durante la semana.",
+        benefit = "Sube tu energía y quita rigidez de la semana.",
         durationMinutes = 45
       ),
       WeeklyTemplate(
-        title = "Ruta activa al aire libre con música o silencio",
-        summary = "60 minutos de movimiento continuo en bicicleta, trote suave o caminata.",
-        description = "Reservar una hora íntegra para tu cuerpo envía una señal clara de cuidado físico sostenido.",
+        title = "Ruta activa al aire libre",
+        summary = "60 min seguidos en bici, caminata rápida o trote suave.",
+        description = "Reservar una hora para moverte afuera despeja la cabeza y activa el cuerpo.",
         steps = listOf(
-          "Elige el horario del día con mejor luz o temperatura agradable.",
-          "Empieza los primeros 10 minutos a ritmo muy suave para entrar en calor.",
-          "Mantén 40 minutos de movimiento constante disfrutando el recorrido.",
-          "Dedica 10 minutos finales a hidratarte y soltar piernas."
+          "Elige una hora del día con buena luz o clima agradable.",
+          "Empieza 10 minutos a ritmo suave para calentar.",
+          "Mantén 40 minutos continuos disfrutando el camino.",
+          "Dedica 10 minutos al final para hidratarte y estirar."
         ),
-        benefit = "Refuerza la resistencia física y favorece un sueño más reparador por la noche.",
+        benefit = "Mejora tu resistencia y te ayuda a dormir mejor.",
         durationMinutes = 60
       )
     ),
     // 2: Descanso
     2 to listOf(
       WeeklyTemplate(
-        title = "Noche analógica de desconexión total",
-        summary = "60 minutos antes de dormir sin pantallas ni pendientes laborales.",
-        description = "Regalarle al cerebro una hora libre de estímulos luminosos antes de acostarte transforma la profundidad del descanso.",
+        title = "Una hora sin pantallas antes de dormir",
+        summary = "60 min antes de acostarte sin teléfono ni pendientes.",
+        description = "Dejar las pantallas un rato antes de dormir mejora la profundidad de tu descanso.",
         steps = listOf(
-          "Activa la alarma de mañana y deja teléfono y ordenador fuera de la cama.",
-          "Atenúa las luces de casa con una lámpara cálida.",
-          "Dedica 30 minutos a leer en papel, escuchar música serena o tomar una infusión.",
-          "Realiza 5 minutos de respiración lenta ya acostado."
+          "Pon la alarma de mañana y deja el teléfono lejos de la cama.",
+          "Baja las luces de casa usando una lámpara cálida.",
+          "Dedica 30 minutos a leer en papel, escuchar música o tomar un té.",
+          "Respira despacio durante 5 minutos ya acostado."
         ),
-        benefit = "Facilita la transición al sueño profundo y reduce el cansancio al despertar.",
+        benefit = "Te ayuda a conciliar el sueño más rápido y descansar mejor.",
         durationMinutes = 60
       ),
       WeeklyTemplate(
-        title = "Siesta o pausa restaurativa sin culpa",
-        summary = "45 min dedicados exclusivamente a descansar cuerpo y atención.",
-        description = "Aprender a detenerse a mitad de semana sin sentir que pierdes el tiempo devuelve claridad sostenida.",
+        title = "Pausa o siesta sin prisas",
+        summary = "45 min solo para descansar cuerpo y cabeza.",
+        description = "Frenar a mitad de semana sin culpa te devuelve claridad para seguir.",
         steps = listOf(
-          "Elige un bloque de 45 minutos y avisa si compartes espacio.",
-          "Cierra cortinas o usa luz tenue y silencia alertas del móvil.",
-          "Descansa recostado 25-30 minutos (durmiendo o solo con ojos cerrados).",
-          "Despierta sin prisa estirando brazos y tomando agua."
+          "Elige un bloque de 45 minutos y silencia notificaciones.",
+          "Cierra cortinas o baja la luz del cuarto.",
+          "Recuéstate 25-30 minutos con los ojos cerrados o durmiendo.",
+          "Levántate despacio, estira los brazos y toma agua."
         ),
-        benefit = "Corta la fatiga acumulada y mejora la serenidad emocional.",
+        benefit = "Corta el cansancio acumulado y despeja el ánimo.",
         durationMinutes = 45
       ),
       WeeklyTemplate(
-        title = "Ritual semanal de orden y descarga mental",
-        summary = "50 min para despejar tu dormitorio y vaciar pendientes de la mente.",
-        description = "Un espacio de descanso despejado y sin asuntos abiertos en la cabeza invita a dormir tranquilo.",
+        title = "Ordena tu cuarto y vacía pendientes",
+        summary = "50 min para despejar tu dormitorio y sacar pendientes de la mente.",
+        description = "Dormir en un espacio ordenado y sin asuntos dando vueltas te deja descansar tranquilo.",
         steps = listOf(
-          "Ventila la habitación y cambia o acomoda la ropa de cama.",
-          "Retira objetos de trabajo, cables sueltos o pantallas del área de dormir.",
-          "Anota en una hoja todos los pendientes de la semana para sacarlos de tu mente.",
-          "Cierra la sesión con 10 minutos de calma absoluta."
+          "Ventila el cuarto y acomoda la cama.",
+          "Quita cosas de trabajo, cables o pantallas cerca de donde duermes.",
+          "Anota en una hoja tus pendientes de la semana para no cargarlos mentalmente.",
+          "Cierra con 10 minutos de calma."
         ),
-        benefit = "Asocia tu espacio nocturno con calma real y reduce despertares con preocupaciones.",
+        benefit = "Mejora la sensación de calma al irte a dormir.",
         durationMinutes = 50
       )
     ),
@@ -217,84 +217,84 @@ object WeeklyChallengeProvider {
     // 4: Hobbies
     4 to listOf(
       WeeklyTemplate(
-        title = "Bloque sagrado de creación sin productividad",
-        summary = "60 min para pintar, tocar música, escribir, cocinar o armar algo por placer.",
-        description = "Hacer algo únicamente porque te gusta —sin esperar dinero ni aplausos— devuelve ligereza a toda la semana.",
+        title = "Una hora para crear sin presión",
+        summary = "60 min para pintar, tocar música, escribir o cocinar solo por gusto.",
+        description = "Hacer algo únicamente porque te gusta, sin buscar resultados ni aplausos.",
         steps = listOf(
-          "Prepara tus materiales sobre la mesa durante 5 minutos.",
-          "Apaga alertas y deja claro que esta hora es solo para disfrutar.",
-          "Sumérgete 45 minutos en tu hobby sin juzgar si el resultado es perfecto.",
-          "Dedica 10 minutos a guardar todo con cariño y contemplar lo creado."
+          "Prepara tus materiales sobre la mesa en 5 minutos.",
+          "Silencia notificaciones para tener esta hora para ti.",
+          "Dedica 45 minutos a tu hobby sin preocuparte por el resultado.",
+          "Guarda todo con calma y quédate con lo que disfrutaste."
         ),
-        benefit = "Despierta la curiosidad y rompe el ciclo de solo trabajar y cumplir obligaciones.",
+        benefit = "Despierta la curiosidad y te saca de la rutina diaria.",
         durationMinutes = 60
       ),
       WeeklyTemplate(
-        title = "Sesión inmersiva de lectura o arte",
-        summary = "45 min continuos con un libro, película de autor, álbum o cuaderno.",
-        description = "Darle continuidad de casi una hora a una obra permite entrar en estado de calma y disfrute real.",
+        title = "45 min de lectura, música o dibujo",
+        summary = "45 min seguidos con un libro, álbum, película o cuaderno.",
+        description = "Darle continuidad a algo que disfrutas te ayuda a desconectar de verdad.",
         steps = listOf(
-          "Prepara una bebida que disfrutes y busca tu rincón favorito.",
-          "Deja el móvil en otra habitación para evitar interrupciones.",
-          "Disfruta 40 minutos continuos de lectura, dibujo o escucha atenta.",
-          "Anota en una línea qué idea o emoción te dejó."
+          "Prepara algo rico de tomar y busca un lugar cómodo.",
+          "Deja el móvil en otro cuarto para no interrumpirte.",
+          "Disfruta 40 minutos continuos de lectura, dibujo o música.",
+          "Anota en una línea qué fue lo que más te gustó."
         ),
-        benefit = "Regenera la atención profunda y alimenta tu mundo interior.",
+        benefit = "Mejora tu atención y te regala un momento propio.",
         durationMinutes = 45
       ),
       WeeklyTemplate(
         title = "Mini proyecto manual de fin de semana",
-        summary = "50 min para reparar, plantar, fotografiar o experimentar algo nuevo.",
-        description = "Usar las manos en un proyecto tangible genera una satisfacción serena muy distinta al trabajo digital.",
+        summary = "50 min para reparar, plantar, fotografiar o probar algo nuevo.",
+        description = "Usar las manos en algo concreto descansa la mente de las pantallas.",
         steps = listOf(
-          "Elige un proyecto pequeño que puedas empezar y cerrar en una sesión.",
-          "Reúne herramientas o ingredientes antes de iniciar el cronómetro.",
-          "Avanza 35 minutos con calma y atención al detalle.",
-          "Ordena el espacio y disfruta el resultado tal como quedó."
+          "Elige un proyecto pequeño que puedas terminar hoy.",
+          "Reúne lo que necesitas antes de empezar.",
+          "Avanza 35 minutos a tu ritmo.",
+          "Ordena el lugar y mira lo que lograste."
         ),
-        benefit = "Aporta sensación de juego, presencia y logro tangible.",
+        benefit = "Te da un respiro práctico y satisfacción inmediata.",
         durationMinutes = 50
       )
     ),
     // 5: Excelencia
     5 to listOf(
       WeeklyTemplate(
-        title = "Bloque de enfoque profundo sin interrupciones",
-        summary = "50 min dedicados a tu proyecto más importante con una sola pestaña abierta.",
-        description = "Trabajar con serenidad y foco íntegro en lo esencial logra más que horas dispersas entre mensajes.",
+        title = "50 min de enfoque sin distracciones",
+        summary = "50 min para tu tarea más importante con una sola pestaña abierta.",
+        description = "Trabajar con foco en una sola cosa rinde más que horas saltando entre mensajes.",
         steps = listOf(
-          "Define en una frase cuál es el único entregable que avanzarás en esta sesión.",
-          "Cierra mensajería, redes y notificaciones por 50 minutos.",
-          "Trabaja en bloques serenos manteniendo un ritmo sostenible.",
-          "Dedica los últimos 5 minutos a anotar el siguiente paso claro para mañana."
+          "Define en una línea qué vas a terminar en esta sesión.",
+          "Cierra redes, correo y alertas durante 50 minutos.",
+          "Avanza sin prisa pero sin cambiar de tarea.",
+          "Anota en 5 minutos el siguiente paso para mañana."
         ),
-        benefit = "Combina alto nivel de cuidado profesional con menos estrés mental.",
+        benefit = "Avanzas en lo importante con menos estrés.",
         durationMinutes = 50
       ),
       WeeklyTemplate(
-        title = "Revisión semanal y limpieza de sistema",
-        summary = "45 min para ordenar archivos, agenda y prioridades de la próxima semana.",
-        description = "Dedicar menos de una hora a poner orden evita ir apagando incendios durante los siguientes días.",
+        title = "Ordena tu semana y prioridades",
+        summary = "45 min para limpiar pendientes, agenda y archivos.",
+        description = "Poner orden ahora evita ir improvisando toda la semana.",
         steps = listOf(
-          "Revisa tus pendientes abiertos y archiva o descarta lo que ya no aporta.",
-          "Ordena escritorio físico y carpeta de descargas o notas.",
-          "Elige máximo 3 prioridades clave para la semana que inicia.",
-          "Reserva espacio en tu agenda también para tu descanso."
+          "Revisa tus pendientes y descarta lo que ya no importa.",
+          "Ordena tu escritorio y la carpeta de descargas o notas.",
+          "Elige máximo 3 prioridades clave para esta semana.",
+          "Reserva también un hueco real para descansar."
         ),
-        benefit = "Aporta claridad estratégica y sensación de control tranquilo.",
+        benefit = "Te da claridad y menos carga mental.",
         durationMinutes = 45
       ),
       WeeklyTemplate(
-        title = "Práctica deliberada de una habilidad clave",
-        summary = "60 min para estudiar y aplicar una mejora real en tu oficio o estudios.",
-        description = "Aprender de forma aplicada sobre algo que te importa eleva tu maestría personal con propósito.",
+        title = "Práctica enfocada de una habilidad",
+        summary = "60 min para estudiar y probar una mejora en tu trabajo o estudios.",
+        description = "Aprender algo aplicable a lo que haces te da soltura y seguridad.",
         steps = listOf(
-          "Elige una competencia concreta que quieras pulir esta semana.",
-          "Estudia un recurso de calidad durante 20 minutos tomando notas breves.",
-          "Aplica lo aprendido en un ejercicio o caso real durante 30 minutos.",
-          "Resume en 3 puntos qué mejorarás en la próxima práctica."
+          "Elige una habilidad puntual que quieras mejorar esta semana.",
+          "Dedica 20 minutos a leer o ver un buen recurso tomando notas.",
+          "Ponlo en práctica en un ejercicio real durante 30 minutos.",
+          "Anota en 3 líneas qué te funcionó."
         ),
-        benefit = "Impulsa crecimiento profesional auténtico y orgullo sano por tu trabajo.",
+        benefit = "Mejora tu dominio técnico paso a paso.",
         durationMinutes = 60
       )
     )

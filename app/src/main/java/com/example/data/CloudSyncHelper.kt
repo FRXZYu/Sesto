@@ -45,7 +45,8 @@ data class CloudUserBackup(
   val customMissions: List<MissionEntity>,
   val completions: List<CompletionEntity>,
   val streakFreezes: List<StreakFreezeEntity>,
-  val dailyPlans: List<DailyPlanEntity>
+  val dailyPlans: List<DailyPlanEntity>,
+  val cosmetics: List<com.example.data.db.CosmeticUnlockEntity> = emptyList()
 ) {
   val profileCompleted: Boolean
     get() = (userData["profileCompleted"] as? Boolean)
@@ -165,7 +166,7 @@ object CloudSyncHelper : CloudSyncGateway {
         return Result.success(null)
       }
 
-      val (missions, completions, freezes, plans) = coroutineScope {
+      val (missions, completions, freezes, plans, cosmetics) = coroutineScope {
         val missionsDeferred = async {
           runCatching {
             userRef.collection("customMissions").get().await().documents.mapNotNull { doc ->
@@ -254,11 +255,29 @@ object CloudSyncHelper : CloudSyncGateway {
           }.getOrDefault(emptyList())
         }
 
-        Quadruple(
-          missionsDeferred.await(),
-          completionsDeferred.await(),
-          freezesDeferred.await(),
-          plansDeferred.await()
+        val cosmeticsDeferred = async {
+          runCatching {
+            userRef.collection("cosmetics").get().await().documents.mapNotNull { doc ->
+              val d = doc.data ?: return@mapNotNull null
+              val id = (d["cosmeticId"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id
+              com.example.data.db.CosmeticUnlockEntity(
+                id = id,
+                expSpent = ((d["expSpent"] as? Number)?.toInt() ?: 0).coerceIn(0, 5000),
+                unlockedAtMillis = (d["unlockedAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
+              )
+            }
+          }.onFailure { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(context, err, OperationType.LIST, "$userPath/cosmetics")
+          }.getOrDefault(emptyList())
+        }
+
+        BackupSubcollections(
+          missions = missionsDeferred.await(),
+          completions = completionsDeferred.await(),
+          freezes = freezesDeferred.await(),
+          plans = plansDeferred.await(),
+          cosmetics = cosmeticsDeferred.await()
         )
       }
 
@@ -268,7 +287,8 @@ object CloudSyncHelper : CloudSyncGateway {
           customMissions = missions,
           completions = completions,
           streakFreezes = freezes,
-          dailyPlans = plans
+          dailyPlans = plans,
+          cosmetics = cosmetics
         )
       )
     } catch (e: CancellationException) {
@@ -292,6 +312,7 @@ object CloudSyncHelper : CloudSyncGateway {
       db.completionDao().deleteAllCompletions()
       db.streakFreezeDao().deleteAllFreezes()
       db.dailyPlanDao().deleteAllPlans()
+      db.cosmeticDao().deleteAllUnlocks()
 
       if (backup.customMissions.isNotEmpty()) {
         db.missionDao().insertCustomMissions(backup.customMissions)
@@ -304,6 +325,9 @@ object CloudSyncHelper : CloudSyncGateway {
       }
       if (backup.dailyPlans.isNotEmpty()) {
         db.dailyPlanDao().insertPlanEntries(backup.dailyPlans)
+      }
+      if (backup.cosmetics.isNotEmpty()) {
+        db.cosmeticDao().insertUnlocks(backup.cosmetics)
       }
     }
 
@@ -323,6 +347,7 @@ object CloudSyncHelper : CloudSyncGateway {
       db.completionDao().deleteAllCompletions()
       db.streakFreezeDao().deleteAllFreezes()
       db.dailyPlanDao().deleteAllPlans()
+      db.cosmeticDao().deleteAllUnlocks()
     }
     runCatching { EquilibrioWidgetUpdater.requestUpdate(appContext) }
   }
@@ -351,6 +376,7 @@ object CloudSyncHelper : CloudSyncGateway {
       val completions = roomDb.completionDao().getAllCompletionsOnce()
       val freezes = roomDb.streakFreezeDao().getAllFreezesOnce()
       val plans = roomDb.dailyPlanDao().getAllPlansOnce()
+      val cosmetics = roomDb.cosmeticDao().getAllUnlockedCosmeticsOnce()
 
       coroutineScope {
         missions.chunked(20).forEach { chunk ->
@@ -371,6 +397,11 @@ object CloudSyncHelper : CloudSyncGateway {
         plans.chunked(20).forEach { chunk ->
           chunk.map { plan ->
             async { upsertDailyPlanEntry(appContext, uid, db, plan) }
+          }.awaitAll()
+        }
+        cosmetics.chunked(20).forEach { chunk ->
+          chunk.map { unlock ->
+            async { upsertCosmeticUnlock(appContext, uid, db, unlock) }
           }.awaitAll()
         }
       }
@@ -434,6 +465,8 @@ object CloudSyncHelper : CloudSyncGateway {
           "dailyGoalCount" to appPrefs.dailyGoalCount.coerceIn(1, 6),
           "confirmHabitCompletion" to appPrefs.confirmHabitCompletion,
           "lastGoalChangeReason" to appPrefs.lastGoalChangeReason.take(400),
+          "equippedThemeId" to appPrefs.equippedThemeId.take(60),
+          "equippedFrameId" to appPrefs.equippedFrameId.take(60),
           "dailyReminderEnabled" to notifPrefs.dailyReminderEnabled,
           "dailyReminderHour" to notifPrefs.dailyReminderHour.coerceIn(0, 23),
           "dailyReminderMinute" to notifPrefs.dailyReminderMinute.coerceIn(0, 59),
@@ -681,10 +714,44 @@ object CloudSyncHelper : CloudSyncGateway {
     }
   }
 
-  private data class Quadruple<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D
+  fun syncCosmeticUnlockInBackground(context: Context, unlock: com.example.data.db.CosmeticUnlockEntity) {
+    val appContext = context.applicationContext
+    val uid = currentUserUid(appContext) ?: return
+    val db = getDbOrNull(appContext) ?: return
+    backgroundScope.launch {
+      upsertCosmeticUnlock(appContext, uid, db, unlock)
+    }
+  }
+
+  private suspend fun upsertCosmeticUnlock(
+    context: Context,
+    uid: String,
+    db: FirebaseFirestore,
+    unlock: com.example.data.db.CosmeticUnlockEntity
+  ) {
+    val docId = safeDocId(unlock.id)
+    val path = "users/$uid/cosmetics/$docId"
+    try {
+      val payload = mapOf(
+        "userId" to uid,
+        "cosmeticId" to unlock.id.take(80),
+        "expSpent" to unlock.expSpent.coerceIn(0, 5000),
+        "unlockedAtMillis" to unlock.unlockedAtMillis.coerceAtLeast(0L),
+        "updatedAt" to FieldValue.serverTimestamp()
+      )
+      db.collection("users").document(uid).collection("cosmetics").document(docId).set(payload).await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(context, e, OperationType.WRITE, path)
+    }
+  }
+
+  private data class BackupSubcollections(
+    val missions: List<MissionEntity>,
+    val completions: List<CompletionEntity>,
+    val freezes: List<StreakFreezeEntity>,
+    val plans: List<DailyPlanEntity>,
+    val cosmetics: List<com.example.data.db.CosmeticUnlockEntity>
   )
 }

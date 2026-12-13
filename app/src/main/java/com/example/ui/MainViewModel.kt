@@ -125,7 +125,7 @@ class MainViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
   private val repository = AssessmentRepository(application)
 
-  private val _uiState = MutableStateFlow<AppScreenState>(AppScreenState.Login())
+  private val _uiState = MutableStateFlow<AppScreenState>(AppScreenState.Questionnaire())
   val uiState: StateFlow<AppScreenState> = _uiState.asStateFlow()
 
   private val _selectedHomeTab = MutableStateFlow(HomeTab.DEFAULT.index)
@@ -138,6 +138,8 @@ class MainViewModel @JvmOverloads constructor(
   private var pendingPhotoUri: String? = null
   private var pendingEmail: String = ""
   private var isSigningOut = false
+  private var returnHomeAfterAuth = false
+  private var openedEmailDirectlyFromHome = false
 
   init {
     loadInitialState()
@@ -145,37 +147,24 @@ class MainViewModel @JvmOverloads constructor(
 
   private fun loadInitialState() {
     runCatching {
-      val hasSignedIn = repository.hasSignedIn()
       val isProfileCompleted = repository.isProfileCompleted()
       val currentScores = repository.loadCurrentScores()
       val previousScores = repository.loadPreviousScores()
-
-      if (!hasSignedIn) {
-        _uiState.value = AppScreenState.Login()
-        return
-      }
-
-      if (!isProfileCompleted) {
-        if (currentScores != null && currentScores.size == 6) {
-          val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
-          _uiState.value = AppScreenState.Report(
-            report = report,
-            selectedDimensionIndex = report.lowestDimension.index,
-            isProfileCompleted = false
-          )
-        } else {
-          val existingProfile = repository.loadProfile()
-          pendingName = existingProfile.name
-          pendingPhotoUri = existingProfile.photoUri
-          _uiState.value = AppScreenState.NameInput(currentName = existingProfile.name)
-        }
-        return
-      }
 
       if (currentScores == null || currentScores.size < 6) {
         _uiState.value = AppScreenState.Questionnaire(
           currentStep = 0,
           scores = emptyMap()
+        )
+        return
+      }
+
+      if (!isProfileCompleted) {
+        val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
+        _uiState.value = AppScreenState.Report(
+          report = report,
+          selectedDimensionIndex = report.lowestDimension.index,
+          isProfileCompleted = false
         )
         return
       }
@@ -194,7 +183,7 @@ class MainViewModel @JvmOverloads constructor(
         }
       }
     }.onFailure {
-      _uiState.value = AppScreenState.Login()
+      _uiState.value = AppScreenState.Questionnaire()
     }
   }
 
@@ -221,10 +210,43 @@ class MainViewModel @JvmOverloads constructor(
     )
   }
 
+  fun openCloudSignInFromHome(openEmailDirectly: Boolean = false) {
+    returnHomeAfterAuth = true
+    openedEmailDirectlyFromHome = openEmailDirectly
+    if (openEmailDirectly) {
+      openEmailAuth()
+    } else {
+      _uiState.value = AppScreenState.Login()
+    }
+  }
+
+  fun cancelCloudSignIn() {
+    val current = _uiState.value
+    if ((current is AppScreenState.Login && current.isRestoring) ||
+      (current is AppScreenState.EmailAuth && current.isRestoring)
+    ) {
+      return
+    }
+    val hadLocalHome = runCatching {
+      repository.isProfileCompleted() && (repository.loadCurrentScores()?.size == 6)
+    }.getOrDefault(false)
+    returnHomeAfterAuth = false
+    openedEmailDirectlyFromHome = false
+    if (hadLocalHome) {
+      backToHomeFromReport()
+    } else {
+      _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
+    }
+  }
+
   fun backFromEmailAuth() {
     val current = _uiState.value
     if (current is AppScreenState.EmailAuth && current.isRestoring) return
-    _uiState.value = AppScreenState.Login()
+    if (openedEmailDirectlyFromHome && repository.isProfileCompleted()) {
+      cancelCloudSignIn()
+    } else {
+      _uiState.value = AppScreenState.Login()
+    }
   }
 
   fun onContinueWithGoogle() {
@@ -249,9 +271,11 @@ class MainViewModel @JvmOverloads constructor(
     val emailFallbackName = email.substringBefore("@")
       .takeIf { it.isNotBlank() }
       ?.replaceFirstChar { it.uppercase() }
-      ?: "Kirenia"
+      ?: "Equilibrio"
     val displayName = cloudSync.currentUserDisplayName(app) ?: emailFallbackName
     val photoUrl = cloudSync.currentUserPhotoUrl(app)
+    val hadLocalAssessment = runCatching { repository.hasCompletedAssessment() }.getOrDefault(false)
+    val localProfile = runCatching { repository.loadProfile() }.getOrNull()
 
     if (uid == null) {
       pendingEmail = email
@@ -260,13 +284,24 @@ class MainViewModel @JvmOverloads constructor(
       runCatching {
         repository.saveAccountEmail(email)
         repository.markSignedIn()
+        val base = localProfile ?: UserProfile()
+        val mergedName = if (base.name.isBlank() || base.name == "Equilibrio") displayName else base.name
+        repository.saveProfile(base.copy(name = mergedName, photoUri = base.photoUri ?: photoUrl))
       }
+      returnHomeAfterAuth = false
+      openedEmailDirectlyFromHome = false
 
-      val nextScreen = AppScreenState.NameInput(currentName = displayName)
-      showLoadingTransition(
-        quote = "Comencemos a trazar tu camino hacia el equilibrio.",
-        nextScreen = nextScreen
-      )
+      val currentScores = runCatching { repository.loadCurrentScores() }.getOrNull()
+      if (hadLocalAssessment && currentScores != null && currentScores.size == 6) {
+        val prevScores = runCatching { repository.loadPreviousScores() }.getOrNull()
+        val report = LifeAnalysisEngine.generateReport(currentScores, prevScores)
+        _uiState.value = AppScreenState.Home(
+          userProfile = runCatching { repository.loadProfile() }.getOrDefault(UserProfile(name = displayName)),
+          report = report
+        )
+      } else {
+        _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
+      }
       return
     }
 
@@ -282,6 +317,8 @@ class MainViewModel @JvmOverloads constructor(
       }.getOrElse { Result.failure(it) }
       backupResult.fold(
         onSuccess = { backup ->
+          returnHomeAfterAuth = false
+          openedEmailDirectlyFromHome = false
           if (backup != null) {
             cloudSync.restoreFullBackupToLocal(app, backup)
             if (email.isNotBlank() && repository.readAppPreferences().accountEmail.isBlank()) {
@@ -297,21 +334,55 @@ class MainViewModel @JvmOverloads constructor(
             pendingPhotoUri = restoredProfile.photoUri
             pendingEmail = repository.readAppPreferences().accountEmail.ifBlank { email }
 
-            if (backup.profileCompleted && restoredScores != null && restoredScores.size == 6) {
+            if (restoredScores != null && restoredScores.size == 6) {
+              val finalProfile = if (!backup.profileCompleted) {
+                val updated = restoredProfile.copy(
+                  name = restoredProfile.name.ifBlank { displayName },
+                  photoUri = restoredProfile.photoUri ?: photoUrl
+                )
+                repository.saveProfile(updated)
+                repository.loadProfile()
+              } else {
+                restoredProfile
+              }
               val report = LifeAnalysisEngine.generateReport(restoredScores, restoredPrevScores)
               _uiState.value = AppScreenState.Home(
-                userProfile = restoredProfile,
+                userProfile = finalProfile,
                 report = report
               )
-            } else if (backup.profileCompleted) {
+            } else {
               _uiState.value = AppScreenState.Questionnaire(
                 currentStep = 0,
                 scores = emptyMap()
               )
+            }
+          } else if (hadLocalAssessment) {
+            // Preserve all local offline progress when linking a brand-new cloud account from Settings
+            val existing = localProfile ?: repository.loadProfile()
+            val mergedName = if (existing.name.isBlank() || existing.name == "Equilibrio") {
+              displayName
             } else {
-              _uiState.value = AppScreenState.NameInput(
-                currentName = restoredProfile.name.ifBlank { displayName }
+              existing.name
+            }
+            val mergedPhoto = existing.photoUri ?: photoUrl
+            pendingEmail = email
+            pendingName = mergedName
+            pendingPhotoUri = mergedPhoto
+            repository.saveAccountEmail(email)
+            repository.markSignedIn()
+            repository.saveProfile(existing.copy(name = mergedName, photoUri = mergedPhoto))
+            runCatching { cloudSync.syncFullLocalStateToCloud(app) }
+
+            val currentScores = repository.loadCurrentScores()
+            if (currentScores != null && currentScores.size == 6) {
+              val previousScores = repository.loadPreviousScores()
+              val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
+              _uiState.value = AppScreenState.Home(
+                userProfile = repository.loadProfile(),
+                report = report
               )
+            } else {
+              _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
             }
           } else {
             CloudSyncHelper.clearLocalUserData(app)
@@ -320,12 +391,8 @@ class MainViewModel @JvmOverloads constructor(
             pendingPhotoUri = photoUrl
             repository.saveAccountEmail(email)
             repository.markSignedIn()
-
-            val nextScreen = AppScreenState.NameInput(currentName = displayName)
-            showLoadingTransition(
-              quote = "Comencemos a trazar tu camino hacia el equilibrio.",
-              nextScreen = nextScreen
-            )
+            repository.saveProfile(UserProfile(name = displayName, photoUri = photoUrl))
+            _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
           }
         },
         onFailure = { err ->
@@ -431,8 +498,10 @@ class MainViewModel @JvmOverloads constructor(
         pendingName = ""
         pendingPhotoUri = null
         pendingEmail = ""
+        returnHomeAfterAuth = false
+        openedEmailDirectlyFromHome = false
         _selectedHomeTab.value = HomeTab.DEFAULT.index
-        _uiState.value = AppScreenState.Login()
+        _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
       } finally {
         isSigningOut = false
       }
@@ -528,8 +597,21 @@ class MainViewModel @JvmOverloads constructor(
   fun continueFromReport() {
     if (repository.isProfileCompleted()) {
       backToHomeFromReport()
+      return
+    }
+    val existing = runCatching { repository.loadProfile() }.getOrNull() ?: UserProfile()
+    val completedProfile = existing.copy(name = existing.name.ifBlank { "Equilibrio" })
+    runCatching { repository.saveProfile(completedProfile) }
+    val savedProfile = runCatching { repository.loadProfile() }.getOrDefault(completedProfile)
+    syncUserDataToCloud()
+
+    val currentScores = runCatching { repository.loadCurrentScores() }.getOrNull()
+    if (currentScores != null && currentScores.size == 6) {
+      val previousScores = runCatching { repository.loadPreviousScores() }.getOrNull()
+      val report = LifeAnalysisEngine.generateReport(currentScores, previousScores)
+      _uiState.value = AppScreenState.Home(userProfile = savedProfile, report = report)
     } else {
-      startProfileSetup()
+      _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
     }
   }
 
@@ -631,7 +713,7 @@ class MainViewModel @JvmOverloads constructor(
     if (repository.hasCompletedAssessment()) {
       openSavedReport()
     } else {
-      _uiState.value = AppScreenState.Login()
+      _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
     }
   }
 
@@ -640,7 +722,7 @@ class MainViewModel @JvmOverloads constructor(
   }
 
   fun backToHomeFromReport() {
-    if (repository.hasSignedIn() && repository.isProfileCompleted()) {
+    if (repository.isProfileCompleted()) {
       val profile = repository.loadProfile()
       val currentScores = repository.loadCurrentScores()
       if (currentScores == null || currentScores.size < 6) {

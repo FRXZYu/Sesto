@@ -86,12 +86,18 @@ class MainActivity : ComponentActivity() {
         )
         onDispose {}
       }
-      MyApplicationTheme(darkTheme = useDarkTheme) {
+      MyApplicationTheme(
+        darkTheme = useDarkTheme,
+        accentThemeId = appPrefs.equippedThemeId
+      ) {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background
         ) {
-          EquilibrioApp(viewModel = viewModel)
+          EquilibrioApp(
+            viewModel = viewModel,
+            isCloudSignedIn = appPrefs.accountEmail.isNotBlank()
+          )
         }
       }
     }
@@ -122,7 +128,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun EquilibrioApp(viewModel: MainViewModel) {
+fun EquilibrioApp(
+  viewModel: MainViewModel,
+  isCloudSignedIn: Boolean = false
+) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val selectedHomeTab by viewModel.selectedHomeTab.collectAsStateWithLifecycle()
   val context = LocalContext.current
@@ -135,6 +144,9 @@ fun EquilibrioApp(viewModel: MainViewModel) {
   ) { state ->
     when (state) {
       is AppScreenState.Login -> {
+        BackHandler(enabled = !state.isRestoring) {
+          viewModel.cancelCloudSignIn()
+        }
         LoginScreen(
           onContinueWithGoogle = {
             viewModel.onContinueWithGoogle()
@@ -145,6 +157,8 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           onRequiresPasswordLink = { email, credential ->
             viewModel.onGoogleRequiresPasswordLink(email, credential)
           },
+          onBack = { viewModel.cancelCloudSignIn() },
+          onSkip = { viewModel.cancelCloudSignIn() },
           isExternalLoading = state.isRestoring,
           externalError = state.errorMessage
         )
@@ -290,8 +304,13 @@ fun EquilibrioApp(viewModel: MainViewModel) {
           onSyncNow = { onComplete ->
             viewModel.syncNow(onComplete)
           },
-          onSignOut = {
-            viewModel.signOut(credentialManager)
+          onConnectCloud = { openEmail ->
+            viewModel.openCloudSignInFromHome(openEmailDirectly = openEmail)
+          },
+          onSignOut = if (isCloudSignedIn) {
+            { viewModel.signOut(credentialManager) }
+          } else {
+            null
           }
         )
       }

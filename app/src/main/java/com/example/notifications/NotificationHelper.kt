@@ -56,14 +56,23 @@ object NotificationHelper {
     }
   }
 
+  fun buildDailyReminderTitle(dimensionTitle: String?): String {
+    val clean = dimensionTitle?.trim().orEmpty()
+    return if (clean.isNotEmpty()) {
+      "Tu misión de $clean te espera"
+    } else {
+      "Tu misión de hoy te espera"
+    }
+  }
+
   fun buildDailyReminderMessage(pendingCount: Int): String? {
     if (pendingCount <= 0) return null
     val suffix = if (pendingCount == 1) "misión pendiente" else "misiones pendientes"
-    return "Tu momento de equilibrio: hoy tienes $pendingCount $suffix"
+    return "Hoy tienes $pendingCount $suffix"
   }
 
   fun buildStreakGuardianMessage(streakDays: Int): String {
-    return "Tu racha de $streakDays días vive hasta medianoche \uD83D\uDD25"
+    return "Tu racha de $streakDays días sigue viva hasta medianoche \uD83D\uDD25"
   }
 
   fun buildHoyPendingIntent(context: Context, requestCode: Int): PendingIntent {

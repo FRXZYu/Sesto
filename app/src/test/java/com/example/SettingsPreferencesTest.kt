@@ -190,8 +190,8 @@ class SettingsPreferencesTest {
   }
 
   @Test
-  fun `settings screen exposes 4 full sections and 3 bottom sheets`() {
-    assertEquals(4, SettingsSection.entries.size)
+  fun `settings screen exposes 5 full sections and 3 bottom sheets`() {
+    assertEquals(5, SettingsSection.entries.size)
     assertEquals(3, SettingsSheet.entries.size)
   }
 }

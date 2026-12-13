@@ -12,13 +12,9 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -56,6 +52,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
@@ -73,6 +70,7 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -130,12 +128,18 @@ import com.example.BuildConfig
 import com.example.data.AccountAuthCoordinator
 import com.example.data.AppPreferences
 import com.example.data.AppThemeMode
+import com.example.data.BalanceRepository
 import com.example.data.FirstDayOfWeek
 import com.example.data.NotificationPreferences
 import com.example.data.ProfilePhotoStorage
+import com.example.model.CosmeticCatalog
+import com.example.model.CosmeticItem
+import com.example.model.CosmeticType
 import com.example.model.UserProfile
 import com.example.ui.components.NotificationsSettingsCard
 import com.example.ui.components.bouncyScale
+import com.example.ui.components.equilibrioSpring
+import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.equilibrioColors
@@ -155,9 +159,14 @@ enum class SettingsSection(
     subtitle = "Tu nombre y foto de perfil",
     icon = Icons.Outlined.Person
   ),
+  SHOP(
+    title = "Tienda EXP",
+    subtitle = "Temas, marcos y pausa de racha",
+    icon = Icons.Outlined.WorkspacePremium
+  ),
   SYNC(
     title = "Sincronización",
-    subtitle = "Respaldo automático en la nube",
+    subtitle = "Respaldo en la nube",
     icon = Icons.Outlined.Sync
   ),
   NOTIFICATIONS(
@@ -191,6 +200,12 @@ fun SettingsScreen(
   onUpdateProfilePhoto: (String?) -> Unit = {},
   onShowFeedback: (String) -> Unit,
   onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
+  unlockedCosmeticIds: Set<String> = emptySet(),
+  isFrozenToday: Boolean = false,
+  isFreezingStreak: Boolean = false,
+  onPurchaseOrEquipCosmetic: (String) -> Unit = {},
+  onFreezeStreak: () -> Unit = {},
+  onConnectCloud: (openEmailDirectly: Boolean) -> Unit = {},
   onSignOut: (() -> Unit)? = null,
   sharedTransitionScope: SharedTransitionScope? = null,
   settingsAnimatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -259,6 +274,7 @@ fun SettingsScreen(
             )
             onShowFeedback("Perfil actualizado")
           },
+          onConnectCloud = onConnectCloud,
           onSignOut = onSignOut,
           sharedTransitionScope = sharedTransitionScope,
           animatedVisibilityScope = settingsAnimatedVisibilityScope,
@@ -310,10 +326,23 @@ fun SettingsScreen(
                   )
                 }
 
+                SettingsSection.SHOP -> {
+                  ShopDetailScreen(
+                    userProfile = userProfile,
+                    appPreferences = appPreferences,
+                    unlockedCosmeticIds = unlockedCosmeticIds,
+                    isFrozenToday = isFrozenToday,
+                    isFreezingStreak = isFreezingStreak,
+                    onPurchaseOrEquip = onPurchaseOrEquipCosmetic,
+                    onFreezeStreak = onFreezeStreak
+                  )
+                }
+
                 SettingsSection.SYNC -> {
                   SyncDetailScreen(
                     accountEmail = appPreferences.accountEmail,
                     completedMissionsCount = userProfile.completedMissions,
+                    onConnectCloud = onConnectCloud,
                     onSyncNow = { onResult ->
                       onSyncNow { success, message ->
                         onShowFeedback(message)
@@ -686,6 +715,7 @@ private tailrec fun Context.findSettingsActivity(): Activity? = when (this) {
 private fun SyncDetailScreen(
   accountEmail: String,
   completedMissionsCount: Int,
+  onConnectCloud: (openEmailDirectly: Boolean) -> Unit,
   onSyncNow: ((Boolean, String) -> Unit) -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
@@ -707,12 +737,13 @@ private fun SyncDetailScreen(
     summary = AccountAuthCoordinator.summarizeLinkedProviders(context)
   }
 
+  val isSignedInCloud = summary.email.isNotBlank() || accountEmail.isNotBlank()
   val singleAccountEmail = remember(summary.email, accountEmail) {
-    summary.email.ifBlank { accountEmail }.ifBlank { "Sin sesión en la nube" }
+    summary.email.ifBlank { accountEmail }.ifBlank { "Modo local (sin cuenta)" }
   }
   val syncNowInteraction = rememberBounceInteractionSource()
 
-  // Sección 1: Una sola cuenta
+  // Sección 1: Cuenta o Guardar en la nube
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     SettingsOverlineLabel(text = "CUENTA ACTIVA")
     Surface(
@@ -754,7 +785,11 @@ private fun SyncDetailScreen(
               modifier = Modifier.testTag("sync_single_account_email")
             )
             Text(
-              text = "$completedMissionsCount acciones respaldadas automáticamente",
+              text = if (isSignedInCloud) {
+                "$completedMissionsCount acciones guardadas en la nube"
+              } else {
+                "$completedMissionsCount acciones guardadas en este dispositivo"
+              },
               style = MaterialTheme.typography.bodySmall,
               color = eqColors.textSecondary,
               maxLines = 1,
@@ -766,14 +801,69 @@ private fun SyncDetailScreen(
         HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
 
         Text(
-          text = lastSyncStatus
-            ?: "Tus puntajes, hábitos, rachas y ajustes se restauran al volver a iniciar sesión.",
+          text = lastSyncStatus ?: if (isSignedInCloud) {
+            "Tus puntajes, hábitos, rachas y compras se restauran al iniciar sesión."
+          } else {
+            "Puedes seguir usando Equilibrio sin cuenta o guardar una copia en la nube."
+          },
           style = MaterialTheme.typography.bodySmall,
           color = if (lastSyncStatus != null) eqColors.accentText else eqColors.textSecondary,
           modifier = Modifier.padding(16.dp)
         )
       }
     }
+  }
+
+  if (!isSignedInCloud) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Button(
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onConnectCloud(false)
+        },
+        shape = RoundedCornerShape(50),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = eqColors.ctaPill,
+          contentColor = eqColors.onCtaPill
+        ),
+        contentPadding = PaddingValues(vertical = 15.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .testTag("btn_sync_connect_google")
+      ) {
+        Text(
+          text = "Guardar en la nube con Google",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+        )
+      }
+
+      Button(
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onConnectCloud(true)
+        },
+        shape = RoundedCornerShape(50),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = eqColors.surfaceCard,
+          contentColor = eqColors.textPrimary
+        ),
+        border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .testTag("btn_sync_connect_email")
+      ) {
+        Text(
+          text = "Usar correo y contraseña",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+        )
+      }
+    }
+    return
   }
 
   // Máximo un botón primario en Sincronización
@@ -1064,6 +1154,317 @@ private fun SyncDetailScreen(
           )
         }
       }
+    }
+  }
+}
+
+// ==========================================
+// 2B. TIENDA EXP: TEMAS, MARCOS Y PAUSA DE RACHA
+// ==========================================
+@Composable
+private fun ShopDetailScreen(
+  userProfile: UserProfile,
+  appPreferences: AppPreferences,
+  unlockedCosmeticIds: Set<String>,
+  isFrozenToday: Boolean,
+  isFreezingStreak: Boolean,
+  onPurchaseOrEquip: (String) -> Unit,
+  onFreezeStreak: () -> Unit
+) {
+  val eqColors = MaterialTheme.equilibrioColors
+  val haptic = LocalHapticFeedback.current
+
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    color = eqColors.heroSurface,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("card_shop_balance")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(18.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "Tu EXP: ${userProfile.exp}",
+          style = MaterialTheme.typography.headlineSmall.copy(
+            fontFamily = EditorialSerif,
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum"
+          ),
+          color = eqColors.onHeroSurface,
+          modifier = Modifier.testTag("shop_exp_balance")
+        )
+        Text(
+          text = "Nivel ${userProfile.level} · Gastar EXP no baja tu nivel",
+          style = MaterialTheme.typography.bodySmall,
+          color = eqColors.textSecondary
+        )
+      }
+      Box(
+        modifier = Modifier
+          .size(40.dp)
+          .clip(CircleShape)
+          .background(eqColors.secondaryContainer),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.WorkspacePremium,
+          contentDescription = null,
+          tint = eqColors.accentText,
+          modifier = Modifier.size(20.dp)
+        )
+      }
+    }
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsOverlineLabel(text = "TEMAS DE COLOR")
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = eqColors.surfaceCard,
+      border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        val themes = CosmeticCatalog.themes()
+        themes.forEachIndexed { idx, item ->
+          val unlocked = item.isDefault || item.id in unlockedCosmeticIds
+          val equipped = appPreferences.equippedThemeId == item.id
+          ShopCosmeticRow(
+            item = item,
+            unlocked = unlocked,
+            equipped = equipped,
+            canAfford = userProfile.exp >= item.expCost,
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onPurchaseOrEquip(item.id)
+            }
+          )
+          if (idx < themes.lastIndex) {
+            HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
+          }
+        }
+      }
+    }
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsOverlineLabel(text = "MARCOS DE AVATAR")
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = eqColors.surfaceCard,
+      border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        val frames = CosmeticCatalog.frames()
+        frames.forEachIndexed { idx, item ->
+          val unlocked = item.isDefault || item.id in unlockedCosmeticIds
+          val equipped = appPreferences.equippedFrameId == item.id
+          ShopCosmeticRow(
+            item = item,
+            unlocked = unlocked,
+            equipped = equipped,
+            canAfford = userProfile.exp >= item.expCost,
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onPurchaseOrEquip(item.id)
+            }
+          )
+          if (idx < frames.lastIndex) {
+            HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
+          }
+        }
+      }
+    }
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsOverlineLabel(text = "RACHA")
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = eqColors.surfaceCard,
+      border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      val canFreeze = !isFrozenToday &&
+        !isFreezingStreak &&
+        userProfile.activeStreakDays >= BalanceRepository.MIN_STREAK_FOR_FREEZE &&
+        userProfile.exp >= BalanceRepository.STREAK_FREEZE_COST_EXP
+      val actionLabel = when {
+        isFrozenToday -> "Activa hoy"
+        isFreezingStreak -> "..."
+        userProfile.activeStreakDays < BalanceRepository.MIN_STREAK_FOR_FREEZE -> "Racha 2d+"
+        else -> "${BalanceRepository.STREAK_FREEZE_COST_EXP} EXP"
+      }
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 68.dp)
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Box(
+          modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(eqColors.surfaceVariant),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.AcUnit,
+            contentDescription = null,
+            tint = eqColors.accentPrimary,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Pausa de racha",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = eqColors.textPrimary
+          )
+          Text(
+            text = "Protege tu racha si hoy no puedes hacer misiones",
+            style = MaterialTheme.typography.bodySmall,
+            color = eqColors.textSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+          onClick = {
+            if (canFreeze) {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              onFreezeStreak()
+            }
+          },
+          enabled = canFreeze,
+          shape = RoundedCornerShape(50),
+          color = if (isFrozenToday) eqColors.secondaryContainer else if (canFreeze) eqColors.ctaPill else eqColors.surfaceVariant,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("btn_shop_freeze_streak")
+        ) {
+          Text(
+            text = actionLabel,
+            style = MaterialTheme.typography.labelMedium.copy(
+              fontWeight = FontWeight.Bold,
+              fontFeatureSettings = "tnum"
+            ),
+            color = if (isFrozenToday) eqColors.accentText else if (canFreeze) eqColors.onCtaPill else eqColors.textTertiary,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ShopCosmeticRow(
+  item: CosmeticItem,
+  unlocked: Boolean,
+  equipped: Boolean,
+  canAfford: Boolean,
+  onClick: () -> Unit
+) {
+  val eqColors = MaterialTheme.equilibrioColors
+  val previewColor = Color(item.previewHex)
+  val interaction = rememberBounceInteractionSource()
+  val enabled = !equipped && (unlocked || canAfford)
+  val badgeLabel = when {
+    equipped -> "Equipado"
+    unlocked -> "Equipar"
+    else -> "${item.expCost} EXP"
+  }
+
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .heightIn(min = 68.dp)
+      .padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Box(
+      modifier = Modifier
+        .size(38.dp)
+        .clip(CircleShape)
+        .background(
+          if (item.type == CosmeticType.THEME_ACCENT) previewColor else eqColors.surfaceVariant
+        ),
+      contentAlignment = Alignment.Center
+    ) {
+      if (item.type == CosmeticType.AVATAR_FRAME) {
+        Surface(
+          shape = CircleShape,
+          color = eqColors.surfaceCard,
+          border = BorderStroke(if (item.isDefault) 1.dp else 2.5.dp, previewColor),
+          modifier = Modifier.size(22.dp)
+        ) {}
+      }
+    }
+
+    Spacer(modifier = Modifier.width(12.dp))
+
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = item.title,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = eqColors.textPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+      Text(
+        text = item.subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = eqColors.textSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+    }
+
+    Spacer(modifier = Modifier.width(8.dp))
+
+    Surface(
+      onClick = onClick,
+      enabled = enabled,
+      interactionSource = interaction,
+      shape = RoundedCornerShape(50),
+      color = when {
+        equipped -> eqColors.secondaryContainer
+        unlocked -> eqColors.surfaceVariant
+        canAfford -> eqColors.ctaPill
+        else -> eqColors.surfaceVariant
+      },
+      border = if (unlocked && !equipped) BorderStroke(0.8.dp, eqColors.hairlineBorder) else null,
+      modifier = Modifier
+        .minimumInteractiveComponentSize()
+        .bouncyScale(interaction, scaleDown = 0.96f)
+        .testTag("btn_shop_item_${item.id}")
+    ) {
+      Text(
+        text = badgeLabel,
+        style = MaterialTheme.typography.labelMedium.copy(
+          fontWeight = FontWeight.Bold,
+          fontFeatureSettings = "tnum"
+        ),
+        color = when {
+          equipped -> eqColors.accentText
+          unlocked -> eqColors.textPrimary
+          canAfford -> eqColors.onCtaPill
+          else -> eqColors.textTertiary
+        },
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+      )
     }
   }
 }
@@ -2024,16 +2425,18 @@ private fun UpdatesBottomSheetContent() {
 @Composable
 private fun AboutBottomSheetContent() {
   val eqColors = MaterialTheme.equilibrioColors
-  val pulseTransition = rememberInfiniteTransition(label = "about_heart_pulse")
-  val heartScale by pulseTransition.animateFloat(
-    initialValue = 0.94f,
-    targetValue = 1.08f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "heart_scale"
-  )
+  val animScale = rememberAnimatorDurationScale()
+  val heartScale = remember { Animatable(if (animScale <= 0f) 1f else 0.86f) }
+  LaunchedEffect(animScale) {
+    if (animScale <= 0f) {
+      heartScale.snapTo(1f)
+    } else {
+      heartScale.animateTo(
+        targetValue = 1f,
+        animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
+      )
+    }
+  }
 
   Column(
     modifier = Modifier.testTag("sheet_about"),
@@ -2066,8 +2469,8 @@ private fun AboutBottomSheetContent() {
               modifier = Modifier
                 .size(28.dp)
                 .graphicsLayer {
-                  scaleX = heartScale
-                  scaleY = heartScale
+                  scaleX = heartScale.value
+                  scaleY = heartScale.value
                 }
             )
           }

@@ -33,11 +33,21 @@ class DailyReminderWorker(
     val pendingCount = pendingDaily + if (hasPendingAcceptedWeekly) 1 else 0
     val message = NotificationHelper.buildDailyReminderMessage(pendingCount) ?: return Result.success()
 
+    val firstPendingDaily = dailyPlan.firstOrNull { it.missionId !in completedIds }
+    val pendingDimIndex = when {
+      firstPendingDaily != null -> firstPendingDaily.dimensionIndex
+      hasPendingAcceptedWeekly -> acceptedWeeklyId?.let { WeeklyChallengeProvider.findById(it) }?.dimensionIndex
+      else -> null
+    }
+    val dimTitle = pendingDimIndex
+      ?.let { com.example.model.DimensionsProvider.dimensions.getOrNull(it)?.title }
+    val title = NotificationHelper.buildDailyReminderTitle(dimTitle)
+
     NotificationHelper.showNotification(
       context = applicationContext,
       notificationId = NotificationHelper.NOTIFICATION_ID_DAILY,
       channelId = NotificationHelper.CHANNEL_DAILY_REMINDER,
-      title = "Equilibrio",
+      title = title,
       body = message
     )
     return Result.success()

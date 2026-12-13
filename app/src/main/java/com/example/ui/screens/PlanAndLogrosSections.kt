@@ -79,6 +79,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.data.FirstDayOfWeek
 import com.example.data.NotificationPreferences
 import com.example.domain.CompletionRecord
@@ -88,6 +92,7 @@ import com.example.model.BalanceMission
 import com.example.model.UserProfile
 import com.example.ui.components.EmptyReflectionsCard
 import com.example.ui.components.ReflectionDiaryEntryCard
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.WeeklyChallengeCard
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
@@ -340,14 +345,15 @@ fun PlanSection(
 
       // 2. EL CALENDARIO GRANDE (5 semanas de puntos con pop escalonado de 20ms)
       item(key = "plan_weekly_strip") {
-        Surface(
-          shape = RoundedCornerShape(28.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("card_plan_dot_matrix")
-        ) {
+        StaggeredEntrance(index = 0) {
+          Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("card_plan_dot_matrix")
+          ) {
           Column(modifier = Modifier.padding(20.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -479,23 +485,25 @@ fun PlanSection(
             }
           }
         }
+        }
       }
 
       // 3. Fila de racha compacta y congelación
       item(key = "plan_streak_compact_row") {
-        val safeStreak = userProfile.activeStreakDays.coerceAtLeast(0)
-        val safeExp = userProfile.exp.coerceAtLeast(0)
-        val canFreezeStreak = safeStreak >= 2 && safeExp >= 100
-        val freezeInteraction = rememberBounceInteractionSource()
+        StaggeredEntrance(index = 1) {
+          val safeStreak = userProfile.activeStreakDays.coerceAtLeast(0)
+          val safeExp = userProfile.exp.coerceAtLeast(0)
+          val canFreezeStreak = safeStreak >= 2 && safeExp >= 100
+          val freezeInteraction = rememberBounceInteractionSource()
 
-        Surface(
-          shape = RoundedCornerShape(20.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("card_semana_streak_freeze")
-        ) {
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("card_semana_streak_freeze")
+          ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -589,7 +597,7 @@ fun PlanSection(
                   .minimumInteractiveComponentSize()
                   .then(
                     if (canFreezeStreak && !isFreezingStreak) {
-                      Modifier.bouncyScale(freezeInteraction, scaleDown = 0.93f)
+                      Modifier.bouncyScale(freezeInteraction, scaleDown = 0.96f)
                     } else {
                       Modifier
                     }
@@ -611,19 +619,21 @@ fun PlanSection(
             }
           }
         }
+        }
       }
 
       // 4. Segmented Control: Hábitos / Reflexiones / Reto
       item(key = "semana_segmented_row") {
-        val segmentOptions = listOf("Hábitos", "Reflexiones", "Reto")
-        val segmentTags = listOf("semana_tab_habitos", "semana_tab_reflexiones", "semana_tab_reto")
+        StaggeredEntrance(index = 2) {
+          val segmentOptions = listOf("Hábitos", "Reflexiones", "Reto")
+          val segmentTags = listOf("semana_tab_habitos", "semana_tab_reflexiones", "semana_tab_reto")
 
-        Surface(
-          shape = RoundedCornerShape(20.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier.fillMaxWidth()
-        ) {
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier.fillMaxWidth()
+          ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -652,7 +662,7 @@ fun PlanSection(
                 modifier = Modifier
                   .weight(1f)
                   .height(40.dp)
-                  .bouncyScale(chipInteraction, scaleDown = 0.95f)
+                  .bouncyScale(chipInteraction, scaleDown = 0.96f)
                   .testTag(segmentTags[idx])
               ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -668,10 +678,12 @@ fun PlanSection(
             }
           }
         }
+        }
       }
 
       // 5. Panel inferior animado con fade + 8dp que cambia según el segmented
       item(key = "semana_panel_content") {
+        StaggeredEntrance(index = 3) {
         AnimatedContent(
           targetState = selectedSegmentIndex,
           transitionSpec = {
@@ -720,19 +732,31 @@ fun PlanSection(
                         .padding(22.dp),
                       horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                      val emptyHabitsLottie by rememberLottieComposition(
+                        LottieCompositionSpec.RawRes(R.raw.lottie_empty_serenity)
+                      )
                       Box(
                         modifier = Modifier
-                          .size(46.dp)
+                          .size(56.dp)
                           .clip(CircleShape)
                           .background(eqColors.surfaceVariant),
                         contentAlignment = Alignment.Center
                       ) {
-                        Icon(
-                          imageVector = Icons.Outlined.EventRepeat,
-                          contentDescription = null,
-                          tint = eqColors.accentPrimary,
-                          modifier = Modifier.size(22.dp)
-                        )
+                        if (emptyHabitsLottie != null) {
+                          LottieAnimation(
+                            composition = emptyHabitsLottie,
+                            isPlaying = animScale > 0f,
+                            iterations = 1,
+                            modifier = Modifier.size(46.dp)
+                          )
+                        } else {
+                          Icon(
+                            imageVector = Icons.Outlined.EventRepeat,
+                            contentDescription = null,
+                            tint = eqColors.accentPrimary,
+                            modifier = Modifier.size(22.dp)
+                          )
+                        }
                       }
                       Spacer(modifier = Modifier.height(10.dp))
                       Text(
@@ -761,7 +785,7 @@ fun PlanSection(
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                         modifier = Modifier
                           .height(44.dp)
-                          .bouncyScale(emptyCreateInteraction, scaleDown = 0.94f)
+                          .bouncyScale(emptyCreateInteraction, scaleDown = 0.96f)
                           .testTag("btn_plan_empty_create")
                       ) {
                         Icon(
@@ -852,19 +876,31 @@ fun PlanSection(
                         .padding(20.dp),
                       horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                      val emptyChallengeLottie by rememberLottieComposition(
+                        LottieCompositionSpec.RawRes(R.raw.lottie_calm_orbit)
+                      )
                       Box(
                         modifier = Modifier
-                          .size(46.dp)
+                          .size(56.dp)
                           .clip(CircleShape)
                           .background(eqColors.surfaceVariant),
                         contentAlignment = Alignment.Center
                       ) {
-                        Icon(
-                          imageVector = Icons.Outlined.Explore,
-                          contentDescription = null,
-                          tint = eqColors.accentPrimary,
-                          modifier = Modifier.size(22.dp)
-                        )
+                        if (emptyChallengeLottie != null) {
+                          LottieAnimation(
+                            composition = emptyChallengeLottie,
+                            isPlaying = animScale > 0f,
+                            iterations = 1,
+                            modifier = Modifier.size(46.dp)
+                          )
+                        } else {
+                          Icon(
+                            imageVector = Icons.Outlined.Explore,
+                            contentDescription = null,
+                            tint = eqColors.accentPrimary,
+                            modifier = Modifier.size(22.dp)
+                          )
+                        }
                       }
                       Spacer(modifier = Modifier.height(10.dp))
                       Text(
@@ -885,6 +921,7 @@ fun PlanSection(
               }
             }
           }
+        }
         }
       }
 
@@ -989,7 +1026,7 @@ fun PlanSection(
               translationY = with(density) { lerp(12.dp.toPx(), 8.dp.toPx(), p) }
             }
             .minimumInteractiveComponentSize()
-            .bouncyScale(createInteraction, scaleDown = 0.93f)
+            .bouncyScale(createInteraction, scaleDown = 0.96f)
             .testTag("btn_plan_create_mission")
         ) {
           Row(

@@ -3,8 +3,6 @@ package com.example.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,10 +30,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
 import com.example.ui.components.ExpandedHexagonRadarChart
+import com.example.ui.components.equilibrioSpring
+import com.example.ui.components.equilibrioTween
+import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.theme.equilibrioColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,32 +48,32 @@ fun TransitionScreen(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  // Animatable values for translation and expansion
-  val animProgress = remember { Animatable(0f) }
-  val textAlpha = remember { Animatable(0f) }
+  val animScale = rememberAnimatorDurationScale()
+  val animProgress = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
+  val textAlpha = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
 
-  LaunchedEffect(Unit) {
-    // Stage 1: Fade in text
-    launch {
-      textAlpha.animateTo(
-        targetValue = 1f,
-        animationSpec = tween(400, easing = FastOutSlowInEasing)
-      )
-    }
-    // Stage 2: Move from top-right to center and expand with organic bounce
-    launch {
-      delay(200)
-      animProgress.animateTo(
-        targetValue = 1f,
-        animationSpec = spring(
-          dampingRatio = Spring.DampingRatioMediumBouncy,
-          stiffness = Spring.StiffnessLow
+  LaunchedEffect(animScale) {
+    if (animScale <= 0f) {
+      textAlpha.snapTo(1f)
+      animProgress.snapTo(1f)
+      onComplete()
+    } else {
+      launch {
+        textAlpha.animateTo(
+          targetValue = 1f,
+          animationSpec = equilibrioTween(400, animScale, FastOutSlowInEasing)
         )
-      )
+      }
+      launch {
+        delay((200 * animScale).toLong().coerceAtLeast(1L))
+        animProgress.animateTo(
+          targetValue = 1f,
+          animationSpec = equilibrioSpring(animScale, dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+        )
+      }
+      delay((1700 * animScale).toLong().coerceAtLeast(1L))
+      onComplete()
     }
-    // Stage 3: Wait a moment for visual payoff, then transition to full report
-    delay(1700)
-    onComplete()
   }
 
   BoxWithConstraints(
@@ -124,7 +124,8 @@ fun TransitionScreen(
         if (orbitComposition != null) {
           LottieAnimation(
             composition = orbitComposition,
-            iterations = LottieConstants.IterateForever,
+            isPlaying = animScale > 0f,
+            iterations = 1,
             modifier = Modifier
               .size(290.dp)
               .alpha(0.32f)
@@ -148,7 +149,7 @@ fun TransitionScreen(
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
         Text(
-          text = "Construyendo tu Hexágono Vital",
+          text = "Preparando tu hexágono",
           style = MaterialTheme.typography.titleLarge.copy(
             fontWeight = FontWeight.Bold
           ),
@@ -157,7 +158,7 @@ fun TransitionScreen(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-          text = "Preparando tu mapa de equilibrio y acciones diarias...",
+          text = "Armando tus misiones de hoy...",
           style = MaterialTheme.typography.bodyLarge,
           color = eqColors.textSecondary,
           textAlign = TextAlign.Center

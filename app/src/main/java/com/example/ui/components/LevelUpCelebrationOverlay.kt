@@ -88,8 +88,9 @@ fun LevelUpCelebrationOverlay(
   modifier: Modifier = Modifier
 ) {
   val haptic = LocalHapticFeedback.current
-  val scaleAnim = remember { Animatable(0.84f) }
-  val alphaAnim = remember { Animatable(0f) }
+  val animScale = rememberAnimatorDurationScale()
+  val scaleAnim = remember { Animatable(if (animScale <= 0f) 1f else 0.84f) }
+  val alphaAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
   val progressBarAnim = remember { Animatable(0f) }
   val confettiProgress = remember { Animatable(0f) }
 
@@ -131,37 +132,47 @@ fun LevelUpCelebrationOverlay(
     }
   }
 
-  LaunchedEffect(reward) {
+  LaunchedEffect(reward, animScale) {
     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    if (animScale <= 0f) {
+      alphaAnim.snapTo(1f)
+      scaleAnim.snapTo(1f)
+      progressBarAnim.snapTo(targetBarFraction)
+      confettiProgress.snapTo(1f)
+      delay(1200L)
+      onDismiss()
+      return@LaunchedEffect
+    }
+
     alphaAnim.snapTo(0f)
     scaleAnim.snapTo(0.84f)
     progressBarAnim.snapTo(0f)
     confettiProgress.snapTo(0f)
 
     launch {
-      alphaAnim.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+      alphaAnim.animateTo(1f, equilibrioTween(240, animScale, easing = FastOutSlowInEasing))
     }
     launch {
       scaleAnim.animateTo(
         1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+        equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
       )
     }
     launch {
-      delay(140)
+      delay((140 * animScale).toLong().coerceAtLeast(0L))
       progressBarAnim.animateTo(
         targetValue = targetBarFraction,
-        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+        animationSpec = equilibrioTween(850, animScale, easing = FastOutSlowInEasing)
       )
     }
     launch {
       confettiProgress.animateTo(
         targetValue = 1f,
-        animationSpec = tween(durationMillis = 1950, easing = LinearEasing)
+        animationSpec = equilibrioTween(1950, animScale, easing = LinearEasing)
       )
     }
 
-    delay(2000L)
+    delay((2000L * animScale).toLong().coerceAtLeast(350L))
     onDismiss()
   }
 
@@ -234,6 +245,7 @@ fun LevelUpCelebrationOverlay(
           if (celebrationComposition != null) {
             LottieAnimation(
               composition = celebrationComposition,
+              isPlaying = animScale > 0f,
               iterations = 1,
               modifier = Modifier.size(92.dp)
             )

@@ -10,18 +10,19 @@ data class GamificationStats(
   val activeStreakDays: Int = 0,
   val lastActiveDate: String = "",
   val completedMissionIds: Set<String> = emptySet(),
-  val savedMissionIds: Set<String> = emptySet()
+  val savedMissionIds: Set<String> = emptySet(),
+  val earnedExp: Int = totalExp
 ) {
   companion object {
     const val DAILY_EXP_CAP = 150
     const val EXP_PER_LEVEL = 200
   }
 
-  val level: Int get() = com.example.domain.HexagonCalculator.calculateLevel(totalExp)
+  val level: Int get() = com.example.domain.HexagonCalculator.calculateLevel(earnedExp)
 
   val rank: String get() = com.example.domain.HexagonCalculator.calculateRank(level)
 
-  val expInCurrentLevel: Int get() = totalExp % EXP_PER_LEVEL
+  val expInCurrentLevel: Int get() = earnedExp.coerceAtLeast(0) % EXP_PER_LEVEL
   val levelProgress: Float get() = (expInCurrentLevel.toFloat() / EXP_PER_LEVEL.toFloat()).coerceIn(0f, 1f)
   val isDailyCapReached: Boolean get() = expToday >= DAILY_EXP_CAP
   val remainingDailyExp: Int get() = (DAILY_EXP_CAP - expToday).coerceAtLeast(0)

@@ -217,7 +217,7 @@ fun NotificationsSettingsCard(
         modifier = Modifier
           .fillMaxWidth()
           .height(64.dp)
-          .bouncyScale(timeInteraction, scaleDown = 0.98f)
+          .bouncyScale(timeInteraction, scaleDown = 0.96f)
           .clickable(
             interactionSource = timeInteraction,
             indication = null,
@@ -435,7 +435,7 @@ fun NotificationPermissionModal(
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         modifier = Modifier
-          .bouncyScale(confirmInteraction, scaleDown = 0.94f)
+          .bouncyScale(confirmInteraction, scaleDown = 0.96f)
           .testTag("btn_confirm_notification_permission")
       ) {
         Text("Activar avisos", fontWeight = FontWeight.Bold)

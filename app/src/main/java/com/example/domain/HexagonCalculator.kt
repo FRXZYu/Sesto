@@ -117,10 +117,15 @@ object HexagonCalculator {
     return totals
   }
 
+  fun calculateEarnedExp(completions: List<CompletionRecord>): Int =
+    completions.sumOf { it.expAwarded.coerceAtLeast(0) }
+
   fun calculateTotalExp(
     completions: List<CompletionRecord>,
-    freezeExpSpent: Int = 0
-  ): Int = (completions.sumOf { it.expAwarded.coerceAtLeast(0) } - freezeExpSpent.coerceAtLeast(0)).coerceAtLeast(0)
+    freezeExpSpent: Int = 0,
+    cosmeticExpSpent: Int = 0
+  ): Int = (calculateEarnedExp(completions) - freezeExpSpent.coerceAtLeast(0) - cosmeticExpSpent.coerceAtLeast(0))
+    .coerceAtLeast(0)
 
   fun calculateExpOnDate(
     completions: List<CompletionRecord>,

@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.model.CosmeticCatalog
 import com.example.model.ScoreTier
 
 private val LightColorScheme = lightColorScheme(
@@ -348,10 +349,11 @@ val AppShapes = Shapes(
 @Composable
 fun MyApplicationTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
+  accentThemeId: String = CosmeticCatalog.DEFAULT_THEME_ID,
   dynamicColor: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  val colorScheme = when {
+  val baseColorScheme = when {
     dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
       val context = LocalContext.current
       if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -359,7 +361,61 @@ fun MyApplicationTheme(
     darkTheme -> DarkColorScheme
     else -> LightColorScheme
   }
-  val semanticColors = if (darkTheme) DarkEquilibrioColors else LightEquilibrioColors
+  val baseSemanticColors = if (darkTheme) DarkEquilibrioColors else LightEquilibrioColors
+
+  val (colorScheme, semanticColors) = when (accentThemeId) {
+    CosmeticCatalog.THEME_OCRE_SOL -> {
+      val accent = if (darkTheme) ColorDim3Dark else ColorDim3Light
+      val onAccent = if (darkTheme) Color(0xFF14110B) else Color(0xFFFAF8F3)
+      val container = if (darkTheme) Color(0xFF282115) else Color(0xFFF5EFE1)
+      val onContainer = if (darkTheme) Color(0xFFE7CFA0) else Color(0xFF5D4316)
+      val scheme = baseColorScheme.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+        tertiary = accent
+      )
+      val semantic = baseSemanticColors.copy(
+        accentPrimary = accent,
+        onAccentPrimary = onAccent,
+        accentText = accent,
+        secondaryAccent = accent,
+        secondaryContainer = container,
+        onSecondaryContainer = onContainer,
+        heroGold = accent,
+        tierSolid = accent,
+        tierExceptional = accent
+      )
+      scheme to semantic
+    }
+    CosmeticCatalog.THEME_CIRUELA_CALMA -> {
+      val accent = if (darkTheme) ColorDim4Dark else ColorDim4Light
+      val onAccent = if (darkTheme) Color(0xFF161115) else Color(0xFFFAF8F3)
+      val container = if (darkTheme) Color(0xFF261D24) else Color(0xFFF2EAF0)
+      val onContainer = if (darkTheme) Color(0xFFE3C9DD) else Color(0xFF54334C)
+      val scheme = baseColorScheme.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+        tertiary = accent
+      )
+      val semantic = baseSemanticColors.copy(
+        accentPrimary = accent,
+        onAccentPrimary = onAccent,
+        accentText = accent,
+        secondaryAccent = accent,
+        secondaryContainer = container,
+        onSecondaryContainer = onContainer,
+        heroGold = accent,
+        tierSolid = accent,
+        tierExceptional = accent
+      )
+      scheme to semantic
+    }
+    else -> baseColorScheme to baseSemanticColors
+  }
 
   CompositionLocalProvider(LocalEquilibrioColors provides semanticColors) {
     MaterialTheme(

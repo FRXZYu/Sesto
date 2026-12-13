@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
 import com.example.domain.CompletionRecord
@@ -91,7 +90,7 @@ fun ReflectionDiaryEntryCard(
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = modifier
       .fillMaxWidth()
-      .bouncyScale(interaction, scaleDown = 0.98f)
+      .bouncyScale(interaction, scaleDown = 0.96f)
       .testTag("reflection_entry_${record.id}")
   ) {
     Column(modifier = Modifier.padding(16.dp)) {
@@ -201,7 +200,7 @@ fun EmptyReflectionsCard(modifier: Modifier = Modifier) {
           LottieAnimation(
             composition = composition,
             isPlaying = animScale > 0f,
-            iterations = LottieConstants.IterateForever,
+            iterations = 1,
             modifier = Modifier.size(36.dp)
           )
         } else {

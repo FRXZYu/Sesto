@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.expandVertically
@@ -20,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -46,12 +48,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -65,7 +72,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -75,38 +84,52 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.data.db.DailyPlanEntity
+import com.example.domain.DailyMessageContent
+import com.example.domain.DailyMessageKind
 import com.example.domain.HelpfulnessRating
 import com.example.domain.HexagonCalculator
 import com.example.model.AssessmentReport
 import com.example.model.BalanceMission
+import com.example.model.CosmeticCatalog
 import com.example.model.DimensionsProvider
 import com.example.model.GamificationStats
+import com.example.model.MissionsProvider
 import com.example.model.UserProfile
 import com.example.ui.components.DualLayerHexagonRadarChart
 import com.example.ui.components.EquilibrioDailyDeckSkeleton
 import com.example.ui.components.MorphCheckBadge
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
 import com.example.ui.components.equilibrioTween
 import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
+import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.equilibrioColors
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private data class CalmPhrase(
   val quote: String,
@@ -150,6 +173,10 @@ fun HoySection(
   onSwapDailyMission: (Int) -> Unit = {},
   onQuickRateMission: (BalanceMission, HelpfulnessRating) -> Unit = { _, _ -> },
   acceptedWeeklyChallenge: BalanceMission? = null,
+  equippedFrameId: String = CosmeticCatalog.DEFAULT_FRAME_ID,
+  dailyMessage: DailyMessageContent? = null,
+  onDismissDailyMessage: () -> Unit = {},
+  onSubstituteTwoMinute: (slotIndex: Int, dimensionIndex: Int) -> Unit = { _, _ -> },
   isProfilePanelOpen: Boolean = false,
   sharedTransitionScope: SharedTransitionScope? = null,
   animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -182,7 +209,11 @@ fun HoySection(
     dailyPlanEntries
       .sortedBy { it.slotIndex }
       .mapNotNull { entry ->
-        val mission = missionsById[entry.missionId] ?: return@mapNotNull null
+        val mission = missionsById[entry.missionId]
+          ?: MissionsProvider.findTwoMinuteMissionById(entry.missionId)?.copy(
+            isCompleted = entry.missionId in todayCompletedIds
+          )
+          ?: return@mapNotNull null
         HoyDailySlotItem(
           slotIndex = entry.slotIndex,
           mission = mission,
@@ -220,14 +251,14 @@ fun HoySection(
         author = report.wisdomAuthor
       ),
       CalmPhrase(
-        quote = "La constancia tranquila vence a cualquier esfuerzo extremo de un solo día.",
+        quote = "Un paso corto cada día vale más que hacerlo todo de golpe.",
         author = "Equilibrio"
       )
     )
   }
   val safePhraseIndex = if (phrases.isNotEmpty()) phraseIndex.mod(phrases.size) else 0
   val currentPhrase = phrases.getOrElse(safePhraseIndex) {
-    CalmPhrase("Paso a paso se construye la armonía diaria.", "Equilibrio")
+    CalmPhrase("Un paso hoy ya cuenta.", "Equilibrio")
   }
 
   val scrollState = rememberScrollState()
@@ -275,281 +306,335 @@ fun HoySection(
         modifier = Modifier
           .fillMaxWidth()
           .widthIn(max = 600.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
       ) {
         // Espacio reservado del hero superior expandido (solo título, reporte/avatar, % armonía y racha)
         Spacer(modifier = Modifier.height(expandedHeroHeight))
 
-        // Hexágono fijo en el flujo desplazable (sin colapso ni animación hacia la barra superior)
-        Surface(
-          shape = RoundedCornerShape(26.dp),
-          color = eqColors.surfaceCard,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("hoy_static_hexagon_card")
-        ) {
-          Column(
+        // Hexágono protagonista fijo en el flujo desplazable (sin colapso ni animación hacia la barra superior)
+        StaggeredEntrance(index = 0) {
+          Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+              .testTag("hoy_static_hexagon_card")
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+              horizontalAlignment = Alignment.CenterHorizontally
             ) {
-              Text(
-                text = "Tu hexágono",
-                style = MaterialTheme.typography.titleLarge,
-                color = eqColors.textPrimary
-              )
-              Text(
-                text = "Toca un vértice",
-                style = MaterialTheme.typography.labelSmall,
-                color = eqColors.textTertiary
-              )
-            }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "TU HEXÁGONO",
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                  ),
+                  color = eqColors.textTertiary
+                )
 
-            Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  if (hasRealData) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Box(
+                        modifier = Modifier
+                          .width(12.dp)
+                          .height(2.5.dp)
+                          .clip(CircleShape)
+                          .background(eqColors.accentPrimary)
+                      )
+                      Spacer(modifier = Modifier.width(5.dp))
+                      Text(
+                        text = "Real",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = eqColors.textPrimary
+                      )
+                    }
+                  }
 
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.Center,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              if (hasRealData) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Box(
-                    modifier = Modifier
-                      .width(14.dp)
-                      .height(2.5.dp)
-                      .clip(CircleShape)
-                      .background(eqColors.accentPrimary)
-                  )
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text(
-                    text = "Real (14d)",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = eqColors.textPrimary
-                  )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-              }
-
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                  repeat(3) {
-                    Box(
-                      modifier = Modifier
-                        .width(4.dp)
-                        .height(2.dp)
-                        .clip(CircleShape)
-                        .background(eqColors.radarLegendDashed)
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                      repeat(3) {
+                        Box(
+                          modifier = Modifier
+                            .width(4.dp)
+                            .height(2.dp)
+                            .clip(CircleShape)
+                            .background(eqColors.radarLegendDashed)
+                        )
+                      }
+                    }
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                      text = "Base",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = eqColors.textTertiary
                     )
                   }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = "Percibido",
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                  color = eqColors.textSecondary
-                )
               }
+
+              Spacer(modifier = Modifier.height(6.dp))
+
+              DualLayerHexagonRadarChart(
+                perceivedScores = report.scores,
+                realScores = realScoresFloat,
+                selectedDimensionIndex = selectedDimensionForDetail,
+                onDimensionSelect = { dimIdx -> onSelectDimension(dimIdx) },
+                chartSize = 236.dp,
+                showLegend = false,
+                showChips = false,
+                showVertexLabels = true,
+                vertexLabelAlpha = 1f
+              )
             }
+          }
+        }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            DualLayerHexagonRadarChart(
-              perceivedScores = report.scores,
-              realScores = realScoresFloat,
-              selectedDimensionIndex = selectedDimensionForDetail,
-              onDimensionSelect = { dimIdx -> onSelectDimension(dimIdx) },
-              chartSize = 224.dp,
-              showLegend = false,
-              showChips = false,
-              showVertexLabels = true,
-              vertexLabelAlpha = 1f
+        // Mensaje del día (mañana o resumen nocturno, una vez por día)
+        AnimatedVisibility(
+          visible = dailyMessage != null,
+          enter = fadeIn(equilibrioTween(220, animScale)) + expandVertically(equilibrioTween(220, animScale)),
+          exit = fadeOut(equilibrioTween(150, animScale)) + shrinkVertically(equilibrioTween(150, animScale))
+        ) {
+          val msg = dailyMessage
+          if (msg != null) {
+            DailyMessageBanner(
+              message = msg,
+              onDismiss = onDismissDailyMessage
             )
           }
         }
 
-        // Frase guía discreta (sin haptics)
-        CalmPhraseBanner(
-          phrase = currentPhrase,
-          accentColor = eqColors.accentPrimary,
-          refreshSpinCount = phraseRefreshCount,
-          animatorScale = animScale,
-          onNextPhrase = {
-            if (phrases.isNotEmpty()) {
-              phraseIndex = (phraseIndex + 1).mod(phrases.size)
-              phraseRefreshCount++
-            }
-          }
-        )
-
-        // Enfoque del día: UNA tarjeta activa con CTA claro; completadas colapsan a filas mudas
+        // Enfoque del día: UNA sola tarjeta activa focal con CTA en píldora + deslizar para completar; el resto son filas mudas
         if (dailyPlanEntries.isEmpty() || resolvedDailySlots.isEmpty()) {
           EquilibrioDailyDeckSkeleton()
         } else {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("section_daily_plan_today"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            Row(
+          StaggeredEntrance(index = 1) {
+            Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+                .testTag("section_daily_plan_today"),
+              verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-              Text(
-                text = "Tus ${dailyPlanEntries.size} para hoy",
-                style = MaterialTheme.typography.titleLarge,
-                color = eqColors.textPrimary
-              )
-              Text(
-                text = "${completedDailySlots.size}/${dailyPlanEntries.size}",
-                style = MaterialTheme.typography.labelLarge.copy(
-                  fontWeight = FontWeight.Bold,
-                  fontFeatureSettings = "tnum"
-                ),
-                color = if (allDailyCompleted) eqColors.successText else eqColors.textSecondary
-              )
-            }
-
-            // Banner cuando todas las misiones diarias se completan
-            AnimatedVisibility(
-              visible = allDailyCompleted,
-              enter = fadeIn(equilibrioTween(240, animScale)) + expandVertically(equilibrioTween(240, animScale)),
-              exit = fadeOut(equilibrioTween(160, animScale)) + shrinkVertically(equilibrioTween(160, animScale))
-            ) {
-              Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = eqColors.successContainer,
-                border = BorderStroke(0.8.dp, eqColors.successBorder),
+              Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .testTag("banner_day_completed")
+                  .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
               ) {
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                  ) {
-                    MorphCheckBadge(
-                      checked = true,
-                      size = 22.dp,
-                      checkedContainerColor = eqColors.accentPrimary,
-                      checkedMarkColor = eqColors.onAccentPrimary
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                      Text(
-                        text = "Día completado",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = eqColors.successStrongText
-                      )
-                      Text(
-                        text = "Cuidaste tus ${dailyPlanEntries.size} acciones esenciales",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = eqColors.successBodyText
-                      )
-                    }
-                  }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text(
-                    text = "${userProfile.activeStreakDays}d",
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    text = "HOY · ${dailyPlanEntries.size} ACCIONES",
+                    style = MaterialTheme.typography.labelSmall.copy(
                       fontWeight = FontWeight.Bold,
-                      fontFeatureSettings = "tnum"
+                      letterSpacing = 1.2.sp
                     ),
-                    color = eqColors.successStrongText
+                    color = eqColors.textTertiary
+                  )
+                  Text(
+                    text = if (allDailyCompleted) "Jornada cuidada" else "Tu paso siguiente",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = eqColors.textPrimary
                   )
                 }
+
+                Text(
+                  text = "${completedDailySlots.size}/${dailyPlanEntries.size}",
+                  style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = EditorialSerif,
+                    fontSize = 24.sp,
+                    fontFeatureSettings = "tnum"
+                  ),
+                  color = if (allDailyCompleted) eqColors.successText else eqColors.textSecondary
+                )
+              }
+
+              // Banner celebratorio cuando todas las misiones diarias se completan (Lottie 1 sola vez)
+              AnimatedVisibility(
+                visible = allDailyCompleted,
+                enter = fadeIn(equilibrioTween(240, animScale)) + expandVertically(equilibrioTween(240, animScale)),
+                exit = fadeOut(equilibrioTween(160, animScale)) + shrinkVertically(equilibrioTween(160, animScale))
+              ) {
+                val celebrationComposition by rememberLottieComposition(
+                  LottieCompositionSpec.RawRes(R.raw.lottie_celebration_sage)
+                )
+                Surface(
+                  shape = RoundedCornerShape(24.dp),
+                  color = eqColors.successContainer,
+                  border = BorderStroke(0.8.dp, eqColors.successBorder),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("banner_day_completed")
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      modifier = Modifier.weight(1f)
+                    ) {
+                      Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                      ) {
+                        if (celebrationComposition != null) {
+                          LottieAnimation(
+                            composition = celebrationComposition,
+                            isPlaying = animScale > 0f,
+                            iterations = 1,
+                            modifier = Modifier.size(44.dp)
+                          )
+                        }
+                        MorphCheckBadge(
+                          checked = true,
+                          size = 22.dp,
+                          checkedContainerColor = eqColors.accentPrimary,
+                          checkedMarkColor = eqColors.onAccentPrimary
+                        )
+                      }
+                      Spacer(modifier = Modifier.width(10.dp))
+                      Column {
+                        Text(
+                          text = "Día completado",
+                          style = MaterialTheme.typography.titleMedium,
+                          color = eqColors.successStrongText
+                        )
+                        Text(
+                          text = "Tu hexágono de hoy está completo",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = eqColors.successBodyText
+                        )
+                      }
+                    }
+                    Text(
+                      text = "${userProfile.activeStreakDays}d",
+                      style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = EditorialSerif,
+                        fontFeatureSettings = "tnum"
+                      ),
+                      color = eqColors.successStrongText
+                    )
+                  }
+                }
+              }
+
+              // ÚNICA TARJETA ACTIVA FOCAL (háptico único + confeti + deshacer gestionados en MainHomeScreen)
+              if (activeDailySlot != null) {
+                val canSwitchToTwoMin = !activeDailySlot.mission.isHabit &&
+                  !activeDailySlot.mission.isWeeklyChallenge &&
+                  !MissionsProvider.isTwoMinuteMissionId(activeDailySlot.mission.id) &&
+                  activeDailySlot.mission.durationMinutes > 2
+                ActiveDailyMissionHeroCard(
+                  slotIndex = activeDailySlot.slotIndex,
+                  mission = activeDailySlot.mission,
+                  showTwoMinuteAction = canSwitchToTwoMin,
+                  onPrimaryComplete = {
+                    onToggleCompleteMission(activeDailySlot.mission)
+                  },
+                  onViewDetails = { onViewMissionDetails(activeDailySlot.mission) },
+                  onSwap = { onSwapDailyMission(activeDailySlot.slotIndex) },
+                  onSwitchToTwoMinute = {
+                    onSubstituteTwoMinute(activeDailySlot.slotIndex, activeDailySlot.mission.dimensionIndex)
+                  }
+                )
+              } else if (acceptedWeeklyChallenge != null && !todayCompletedIds.contains(acceptedWeeklyChallenge.id)) {
+                ActiveDailyMissionHeroCard(
+                  slotIndex = 99,
+                  mission = acceptedWeeklyChallenge,
+                  badgeOverride = "RETO DE LA SEMANA",
+                  showSwap = false,
+                  onPrimaryComplete = {
+                    onToggleCompleteMission(acceptedWeeklyChallenge)
+                  },
+                  onViewDetails = { onViewMissionDetails(acceptedWeeklyChallenge) },
+                  onSwap = {}
+                )
+              }
+
+              // Resto de pendientes en espera como filas mudas discretas
+              queuedPendingSlots.forEach { queued ->
+                SubduedPendingMissionRow(
+                  slotIndex = queued.slotIndex,
+                  mission = queued.mission,
+                  onClick = { onViewMissionDetails(queued.mission) },
+                  onSwap = { onSwapDailyMission(queued.slotIndex) }
+                )
+              }
+
+              if (activeDailySlot != null && acceptedWeeklyChallenge != null && !todayCompletedIds.contains(acceptedWeeklyChallenge.id)) {
+                SubduedPendingMissionRow(
+                  slotIndex = 99,
+                  mission = acceptedWeeklyChallenge,
+                  subtitleOverride = "Reto semanal",
+                  showSwap = false,
+                  onClick = { onViewMissionDetails(acceptedWeeklyChallenge) },
+                  onSwap = {}
+                )
+              }
+
+              // Completadas colapsan a filas mudas con morph del check
+              if (completedDailySlots.isNotEmpty() || (acceptedWeeklyChallenge != null && todayCompletedIds.contains(acceptedWeeklyChallenge.id))) {
+                Text(
+                  text = "COMPLETADAS",
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                  ),
+                  color = eqColors.textTertiary,
+                  modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                )
+              }
+
+              completedDailySlots.forEach { done ->
+                CollapsedCompletedMissionRow(
+                  slotIndex = done.slotIndex,
+                  mission = done.mission,
+                  onClick = { onViewMissionDetails(done.mission) }
+                )
+              }
+
+              if (acceptedWeeklyChallenge != null && todayCompletedIds.contains(acceptedWeeklyChallenge.id)) {
+                CollapsedCompletedMissionRow(
+                  slotIndex = 99,
+                  mission = acceptedWeeklyChallenge,
+                  onClick = { onViewMissionDetails(acceptedWeeklyChallenge) }
+                )
               }
             }
-
-            // ÚNICA TARJETA ACTIVA FOCAL (háptico único gestionado en MainHomeScreen)
-            if (activeDailySlot != null) {
-              ActiveDailyMissionHeroCard(
-                slotIndex = activeDailySlot.slotIndex,
-                mission = activeDailySlot.mission,
-                onPrimaryComplete = {
-                  onToggleCompleteMission(activeDailySlot.mission)
-                },
-                onViewDetails = { onViewMissionDetails(activeDailySlot.mission) },
-                onSwap = { onSwapDailyMission(activeDailySlot.slotIndex) }
-              )
-            } else if (acceptedWeeklyChallenge != null && !todayCompletedIds.contains(acceptedWeeklyChallenge.id)) {
-              ActiveDailyMissionHeroCard(
-                slotIndex = 99,
-                mission = acceptedWeeklyChallenge,
-                badgeOverride = "RETO DE LA SEMANA",
-                showSwap = false,
-                onPrimaryComplete = {
-                  onToggleCompleteMission(acceptedWeeklyChallenge)
-                },
-                onViewDetails = { onViewMissionDetails(acceptedWeeklyChallenge) },
-                onSwap = {}
-              )
-            }
-
-            // Resto de pendientes en espera
-            queuedPendingSlots.forEach { queued ->
-              SubduedPendingMissionRow(
-                slotIndex = queued.slotIndex,
-                mission = queued.mission,
-                onClick = { onViewMissionDetails(queued.mission) },
-                onSwap = { onSwapDailyMission(queued.slotIndex) }
-              )
-            }
-
-            if (activeDailySlot != null && acceptedWeeklyChallenge != null && !todayCompletedIds.contains(acceptedWeeklyChallenge.id)) {
-              SubduedPendingMissionRow(
-                slotIndex = 99,
-                mission = acceptedWeeklyChallenge,
-                subtitleOverride = "Reto semanal · +${acceptedWeeklyChallenge.expReward} EXP",
-                showSwap = false,
-                onClick = { onViewMissionDetails(acceptedWeeklyChallenge) },
-                onSwap = {}
-              )
-            }
-
-            // Completadas colapsan a filas mudas con morph del check
-            if (completedDailySlots.isNotEmpty() || (acceptedWeeklyChallenge != null && todayCompletedIds.contains(acceptedWeeklyChallenge.id))) {
-              Text(
-                text = "Completadas hoy",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = eqColors.textTertiary,
-                modifier = Modifier.padding(top = 4.dp, start = 2.dp)
-              )
-            }
-
-            completedDailySlots.forEach { done ->
-              CollapsedCompletedMissionRow(
-                slotIndex = done.slotIndex,
-                mission = done.mission,
-                onClick = { onViewMissionDetails(done.mission) }
-              )
-            }
-
-            if (acceptedWeeklyChallenge != null && todayCompletedIds.contains(acceptedWeeklyChallenge.id)) {
-              CollapsedCompletedMissionRow(
-                slotIndex = 99,
-                mission = acceptedWeeklyChallenge,
-                onClick = { onViewMissionDetails(acceptedWeeklyChallenge) }
-              )
-            }
           }
+        }
+
+        // Frase guía discreta debajo (sin ruido sobre el foco)
+        StaggeredEntrance(index = 2) {
+          CalmPhraseBanner(
+            phrase = currentPhrase,
+            accentColor = eqColors.dimensionColor(priorityDim.index),
+            refreshSpinCount = phraseRefreshCount,
+            animatorScale = animScale,
+            onNextPhrase = {
+              if (phrases.isNotEmpty()) {
+                phraseIndex = (phraseIndex + 1).mod(phrases.size)
+                phraseRefreshCount++
+              }
+            }
+          )
         }
       }
     }
@@ -669,7 +754,7 @@ fun HoySection(
                 alpha = chromeAlpha
               }
               .minimumInteractiveComponentSize()
-              .bouncyScale(reportInteraction, scaleDown = 0.94f)
+              .bouncyScale(reportInteraction, scaleDown = 0.96f)
               .testTag("btn_hoy_open_report")
           ) {
             Text(
@@ -719,6 +804,7 @@ fun HoySection(
                 name = userProfile.name,
                 onClick = onOpenSettings,
                 sizeDp = 40,
+                equippedFrameId = equippedFrameId,
                 testTag = "btn_hoy_settings",
                 modifier = sharedAvatarModifier
               )
@@ -729,6 +815,7 @@ fun HoySection(
               name = userProfile.name,
               onClick = onOpenSettings,
               sizeDp = 40,
+              equippedFrameId = equippedFrameId,
               testTag = "btn_hoy_settings"
             )
           }
@@ -763,7 +850,7 @@ fun HoySection(
                 text = "ARMONÍA",
                 style = MaterialTheme.typography.labelSmall.copy(
                   fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.8.sp
+                  letterSpacing = 1.1.sp
                 ),
                 color = eqColors.textTertiary,
                 modifier = Modifier
@@ -772,7 +859,7 @@ fun HoySection(
               )
 
               Text(
-                text = if (hasRealData) "Basado en últimos 14d" else "Activa tu primera acción",
+                text = if (hasRealData) "Últimos 14 días" else "Tu primera acción",
                 style = MaterialTheme.typography.labelSmall,
                 color = eqColors.textSecondary,
                 maxLines = 1,
@@ -788,7 +875,7 @@ fun HoySection(
             verticalAlignment = Alignment.Bottom,
             modifier = Modifier
               .align(Alignment.TopStart)
-              .offset(x = 16.dp, y = 32.dp)
+              .offset(x = 16.dp, y = 30.dp)
               .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -799,14 +886,15 @@ fun HoySection(
             Text(
               text = "$animatedHarmony",
               style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 36.sp,
+                fontFamily = EditorialSerif,
+                fontSize = 38.sp,
                 fontFeatureSettings = "tnum"
               ),
               color = eqColors.textPrimary
             )
             Text(
               text = "%",
-              style = MaterialTheme.typography.titleLarge,
+              style = MaterialTheme.typography.titleLarge.copy(fontFamily = EditorialSerif),
               color = eqColors.accentText,
               modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)
             )
@@ -838,28 +926,17 @@ fun HoySection(
                 .clickable(enabled = chromeAlpha > 0.25f, onClick = onOpenFullReport)
                 .testTag("btn_hoy_streak_exp")
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              Text(
+                text = "RACHA",
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 1.1.sp
+                ),
+                color = eqColors.textTertiary,
                 modifier = Modifier
-                  .align(Alignment.TopStart)
-                  .padding(start = 16.dp, top = 52.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Bolt,
-                  contentDescription = "EXP de hoy",
-                  tint = eqColors.accentText,
-                  modifier = Modifier.size(16.dp)
-                )
-                Text(
-                  text = "${userProfile.expToday}/${GamificationStats.DAILY_EXP_CAP} EXP",
-                  style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum"
-                  ),
-                  color = eqColors.textSecondary
-                )
-              }
+                  .align(Alignment.BottomStart)
+                  .padding(start = 16.dp, bottom = 12.dp)
+              )
             }
           }
 
@@ -868,7 +945,7 @@ fun HoySection(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier
               .align(Alignment.TopStart)
-              .offset(x = 16.dp, y = 16.dp)
+              .offset(x = 16.dp, y = 24.dp)
               .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -880,26 +957,114 @@ fun HoySection(
               imageVector = Icons.Outlined.LocalFireDepartment,
               contentDescription = "Racha",
               tint = if (userProfile.activeStreakDays > 0) eqColors.streakFlame else eqColors.textTertiary,
-              modifier = Modifier.size(16.dp)
+              modifier = Modifier.size(18.dp)
             )
             Text(
               text = "${userProfile.activeStreakDays}d",
-              style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold,
+              style = MaterialTheme.typography.headlineSmall.copy(
+                fontFamily = EditorialSerif,
                 fontFeatureSettings = "tnum"
               ),
               color = eqColors.textPrimary
             )
             if (chromeAlpha > 0.01f) {
               Text(
-                text = "racha",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = eqColors.textPrimary,
-                modifier = Modifier.graphicsLayer { alpha = chromeAlpha }
+                text = "seguidos",
+                style = MaterialTheme.typography.labelMedium,
+                color = eqColors.textSecondary,
+                modifier = Modifier
+                  .padding(top = 2.dp)
+                  .graphicsLayer { alpha = chromeAlpha }
               )
             }
           }
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DailyMessageBanner(
+  message: DailyMessageContent,
+  onDismiss: () -> Unit
+) {
+  val eqColors = MaterialTheme.equilibrioColors
+  val isEvening = message.kind == DailyMessageKind.EVENING_RECAP
+
+  Surface(
+    shape = RoundedCornerShape(20.dp),
+    color = if (isEvening) eqColors.heroSurface else eqColors.surfaceCard,
+    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("daily_message_banner")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Box(
+        modifier = Modifier
+          .size(34.dp)
+          .clip(CircleShape)
+          .background(if (isEvening) eqColors.secondaryContainer else eqColors.surfaceVariant),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = if (isEvening) Icons.Outlined.NightsStay else Icons.Outlined.WbSunny,
+          contentDescription = null,
+          tint = eqColors.accentText,
+          modifier = Modifier.size(18.dp)
+        )
+      }
+      Spacer(modifier = Modifier.width(12.dp))
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+      ) {
+        Text(
+          text = message.title,
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          color = if (isEvening) eqColors.onHeroSurface else eqColors.textPrimary
+        )
+        Text(
+          text = message.body,
+          style = MaterialTheme.typography.bodySmall,
+          color = eqColors.textSecondary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+        if (message.statsSummary.isNotBlank()) {
+          Text(
+            text = message.statsSummary,
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontWeight = FontWeight.SemiBold,
+              fontFeatureSettings = "tnum"
+            ),
+            color = eqColors.accentText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
+          )
+        }
+      }
+      Box(
+        modifier = Modifier
+          .size(48.dp)
+          .clip(CircleShape)
+          .clickable(onClick = onDismiss)
+          .testTag("btn_dismiss_daily_message"),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = Icons.Default.Close,
+          contentDescription = "Cerrar mensaje del día",
+          tint = eqColors.textTertiary,
+          modifier = Modifier.size(18.dp)
+        )
       }
     }
   }
@@ -911,215 +1076,348 @@ private fun ActiveDailyMissionHeroCard(
   mission: BalanceMission,
   badgeOverride: String? = null,
   showSwap: Boolean = true,
+  showTwoMinuteAction: Boolean = false,
   onPrimaryComplete: () -> Unit,
   onViewDetails: () -> Unit,
-  onSwap: () -> Unit
+  onSwap: () -> Unit,
+  onSwitchToTwoMinute: () -> Unit = {}
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
+  val dimColor = eqColors.dimensionColor(mission.dimensionIndex)
   val isOffDayHabit = mission.isHabit && !mission.isHabitScheduledToday
   val cardInteraction = rememberBounceInteractionSource()
   val primaryCtaInteraction = rememberBounceInteractionSource()
   val detailInteraction = rememberBounceInteractionSource()
   val swapInteraction = rememberBounceInteractionSource()
+  val twoMinInteraction = rememberBounceInteractionSource()
 
-  Surface(
-    onClick = onViewDetails,
-    interactionSource = cardInteraction,
-    shape = RoundedCornerShape(26.dp),
-    color = eqColors.surfaceCard,
-    border = BorderStroke(1.dp, eqColors.accentPrimary.copy(alpha = 0.45f)),
+  val scope = rememberCoroutineScope()
+  val density = LocalDensity.current
+  val swipeThresholdPx = with(density) { 88.dp.toPx() }
+  val maxSwipePx = with(density) { 132.dp.toPx() }
+  val dragOffset = remember(mission.id) { Animatable(0f) }
+  var isCompletingLocal by remember(mission.id) { mutableStateOf(false) }
+
+  val swipeFraction = (dragOffset.value / swipeThresholdPx).coerceIn(0f, 1f)
+  val cardShape = RoundedCornerShape(26.dp)
+
+  Box(
     modifier = Modifier
       .fillMaxWidth()
-      .alpha(if (isOffDayHabit) 0.72f else 1f)
-      .bouncyScale(cardInteraction, scaleDown = 0.98f)
-      .testTag("daily_action_card_$slotIndex")
+      .clip(cardShape)
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(18.dp)
-    ) {
+    // Carril de confirmación al deslizar hacia la derecha
+    if (!isOffDayHabit && dragOffset.value > 2f) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+          .matchParentSize()
+          .background(dimColor.copy(alpha = 0.16f + 0.14f * swipeFraction))
+          .border(0.8.dp, dimColor.copy(alpha = 0.45f), cardShape)
+          .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
+        Box(
+          modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (swipeFraction >= 1f) dimColor else dimColor.copy(alpha = 0.25f)),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = null,
+            tint = if (swipeFraction >= 1f) eqColors.onAccentPrimary else dimColor,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+          text = if (swipeFraction >= 1f) "Suelta para completar" else "Desliza para completar",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = dimColor
+        )
+      }
+    }
+
+    Surface(
+      onClick = onViewDetails,
+      interactionSource = cardInteraction,
+      shape = cardShape,
+      color = eqColors.surfaceCard,
+      border = BorderStroke(1.dp, dimColor.copy(alpha = 0.48f)),
+      modifier = Modifier
+        .fillMaxWidth()
+        .offset { IntOffset(dragOffset.value.roundToInt(), 0) }
+        .then(
+          if (!isOffDayHabit) {
+            Modifier.pointerInput(mission.id) {
+              detectHorizontalDragGestures(
+                onHorizontalDrag = { change, dragAmount ->
+                  val next = (dragOffset.value + dragAmount).coerceIn(0f, maxSwipePx)
+                  if (dragAmount > 0f || dragOffset.value > 0f) {
+                    change.consume()
+                    scope.launch { dragOffset.snapTo(next) }
+                  }
+                },
+                onDragEnd = {
+                  val triggered = dragOffset.value >= swipeThresholdPx
+                  if (triggered && !isCompletingLocal) {
+                    isCompletingLocal = true
+                    onPrimaryComplete()
+                  }
+                  scope.launch {
+                    dragOffset.animateTo(
+                      targetValue = 0f,
+                      animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
+                    )
+                  }
+                },
+                onDragCancel = {
+                  scope.launch {
+                    dragOffset.animateTo(
+                      targetValue = 0f,
+                      animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
+                    )
+                  }
+                }
+              )
+            }
+          } else {
+            Modifier
+          }
+        )
+        .alpha(if (isOffDayHabit) 0.72f else 1f)
+        .bouncyScale(cardInteraction, scaleDown = 0.96f)
+        .testTag("daily_action_card_$slotIndex")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(20.dp)
+      ) {
         Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
           Surface(
             shape = RoundedCornerShape(12.dp),
-            color = eqColors.secondaryContainer
+            color = dimColor.copy(alpha = 0.14f)
           ) {
-            Text(
-              text = badgeOverride ?: mission.dimensionTitle.uppercase(),
-              style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp
-              ),
-              color = eqColors.onSecondaryContainer,
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-            )
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(dimColor)
+              )
+              Text(
+                text = badgeOverride ?: mission.dimensionTitle.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 0.6.sp
+                ),
+                color = dimColor
+              )
+            }
           }
 
+          if (showSwap || showTwoMinuteAction) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              if (showTwoMinuteAction) {
+                Surface(
+                  onClick = onSwitchToTwoMinute,
+                  interactionSource = twoMinInteraction,
+                  shape = RoundedCornerShape(50),
+                  color = eqColors.surfaceVariant,
+                  border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+                  modifier = Modifier
+                    .bouncyScale(twoMinInteraction, scaleDown = 0.96f)
+                    .testTag("btn_daily_two_min_$slotIndex")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(
+                      imageVector = Icons.Outlined.Timer,
+                      contentDescription = "Versión de 2 minutos",
+                      tint = eqColors.accentText,
+                      modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "Solo 2 min",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = eqColors.textPrimary
+                    )
+                  }
+                }
+              }
+
+              if (showSwap) {
+                Surface(
+                  onClick = onSwap,
+                  interactionSource = swapInteraction,
+                  shape = RoundedCornerShape(50),
+                  color = eqColors.surfaceVariant,
+                  border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+                  modifier = Modifier
+                    .bouncyScale(swapInteraction, scaleDown = 0.96f)
+                    .testTag("btn_daily_swap_$slotIndex")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(
+                      imageVector = Icons.Outlined.SwapHoriz,
+                      contentDescription = "Cambiar misión",
+                      tint = eqColors.textSecondary,
+                      modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "Cambiar",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = eqColors.textSecondary
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+          text = mission.title,
+          style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = eqColors.textPrimary
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+          text = mission.summary.ifEmpty { mission.description },
+          style = MaterialTheme.typography.bodyMedium,
+          color = eqColors.textSecondary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Icon(
+            imageVector = if (isOffDayHabit) Icons.Outlined.EventRepeat else Icons.Outlined.Schedule,
+            contentDescription = null,
+            tint = eqColors.textTertiary,
+            modifier = Modifier.size(14.dp)
+          )
           Text(
-            text = if (mission.hasMultiplier) "+${mission.expReward} EXP · 1.5x" else "+${mission.expReward} EXP",
-            style = MaterialTheme.typography.labelMedium.copy(
-              fontWeight = FontWeight.Bold,
-              fontFeatureSettings = "tnum"
-            ),
-            color = eqColors.accentText
+            text = if (isOffDayHabit) {
+              "Programado · ${mission.nextHabitDayLabel ?: "pronto"}"
+            } else {
+              mission.durationLabel
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = eqColors.textTertiary
           )
         }
 
-        if (showSwap) {
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          // CTA principal en píldora clara con spring(0.75, 400) y morph del check
+          Button(
+            onClick = {
+              if (!isCompletingLocal) {
+                isCompletingLocal = true
+                onPrimaryComplete()
+              }
+            },
+            enabled = !isOffDayHabit,
+            interactionSource = primaryCtaInteraction,
+            shape = RoundedCornerShape(50),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = eqColors.ctaPill,
+              contentColor = eqColors.onCtaPill,
+              disabledContainerColor = eqColors.completedBadge,
+              disabledContentColor = eqColors.completedTitle
+            ),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .then(
+                if (!isOffDayHabit) Modifier.bouncyScale(primaryCtaInteraction, scaleDown = 0.96f) else Modifier
+              )
+              .testTag("btn_daily_complete_$slotIndex")
+          ) {
+            MorphCheckBadge(
+              checked = isCompletingLocal,
+              size = 18.dp,
+              uncheckedColor = eqColors.onCtaPill.copy(alpha = 0.8f),
+              checkedContainerColor = dimColor,
+              checkedMarkColor = eqColors.onAccentPrimary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = if (isOffDayHabit) "Vuelve el ${mission.nextHabitDayLabel ?: "pronto"}" else "Completar",
+              style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+              ),
+              maxLines = 1
+            )
+          }
+
           Surface(
-            onClick = onSwap,
-            interactionSource = swapInteraction,
+            onClick = onViewDetails,
+            interactionSource = detailInteraction,
             shape = RoundedCornerShape(50),
             color = eqColors.surfaceVariant,
             border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
             modifier = Modifier
-              .bouncyScale(swapInteraction, scaleDown = 0.92f)
-              .testTag("btn_daily_swap_$slotIndex")
+              .height(48.dp)
+              .bouncyScale(detailInteraction, scaleDown = 0.96f)
+              .testTag("btn_daily_details_$slotIndex")
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              modifier = Modifier.padding(horizontal = 16.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Icon(
-                imageVector = Icons.Outlined.SwapHoriz,
-                contentDescription = "Cambiar misión",
-                tint = eqColors.textSecondary,
-                modifier = Modifier.size(14.dp)
+              Text(
+                text = "Detalle",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = eqColors.textPrimary
               )
               Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "Cambiar",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = eqColors.textSecondary
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = eqColors.textPrimary,
+                modifier = Modifier.size(14.dp)
               )
             }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(12.dp))
-
-      Text(
-        text = mission.title,
-        style = MaterialTheme.typography.titleLarge,
-        color = eqColors.textPrimary
-      )
-
-      Spacer(modifier = Modifier.height(6.dp))
-
-      Text(
-        text = mission.summary.ifEmpty { mission.description },
-        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
-        color = eqColors.textSecondary,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis
-      )
-
-      Spacer(modifier = Modifier.height(10.dp))
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-      ) {
-        Icon(
-          imageVector = if (isOffDayHabit) Icons.Outlined.EventRepeat else Icons.Outlined.Schedule,
-          contentDescription = null,
-          tint = eqColors.textTertiary,
-          modifier = Modifier.size(14.dp)
-        )
-        Text(
-          text = if (isOffDayHabit) {
-            "Programado · vuelve el ${mission.nextHabitDayLabel ?: "pronto"}"
-          } else {
-            "${mission.durationLabel} · ${mission.difficulty}"
-          },
-          style = MaterialTheme.typography.labelSmall,
-          color = eqColors.textTertiary
-        )
-      }
-
-      Spacer(modifier = Modifier.height(16.dp))
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        // CTA principal en píldora clara con spring(0.75, 400) y morph del check
-        Button(
-          onClick = onPrimaryComplete,
-          enabled = !isOffDayHabit,
-          interactionSource = primaryCtaInteraction,
-          shape = RoundedCornerShape(50),
-          elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = eqColors.ctaPill,
-            contentColor = eqColors.onCtaPill,
-            disabledContainerColor = eqColors.completedBadge,
-            disabledContentColor = eqColors.completedTitle
-          ),
-          contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-          modifier = Modifier
-            .weight(1f)
-            .height(48.dp)
-            .then(
-              if (!isOffDayHabit) Modifier.bouncyScale(primaryCtaInteraction, scaleDown = 0.94f) else Modifier
-            )
-            .testTag("btn_daily_complete_$slotIndex")
-        ) {
-          MorphCheckBadge(
-            checked = false,
-            size = 18.dp,
-            uncheckedColor = eqColors.onCtaPill.copy(alpha = 0.8f),
-            checkedContainerColor = eqColors.accentPrimary,
-            checkedMarkColor = eqColors.onAccentPrimary
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = if (isOffDayHabit) "Vuelve el ${mission.nextHabitDayLabel ?: "pronto"}" else "Completar",
-            style = MaterialTheme.typography.labelLarge.copy(
-              fontWeight = FontWeight.Bold,
-              fontSize = 14.sp
-            ),
-            maxLines = 1
-          )
-        }
-
-        Surface(
-          onClick = onViewDetails,
-          interactionSource = detailInteraction,
-          shape = RoundedCornerShape(50),
-          color = eqColors.surfaceVariant,
-          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-          modifier = Modifier
-            .height(48.dp)
-            .bouncyScale(detailInteraction, scaleDown = 0.94f)
-            .testTag("btn_daily_details_$slotIndex")
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = "Detalle",
-              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-              color = eqColors.textPrimary
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-              contentDescription = null,
-              tint = eqColors.textPrimary,
-              modifier = Modifier.size(14.dp)
-            )
           }
         }
       }
@@ -1137,6 +1435,7 @@ private fun SubduedPendingMissionRow(
   onSwap: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val dimColor = eqColors.dimensionColor(mission.dimensionIndex)
   val rowInteraction = rememberBounceInteractionSource()
   val swapInteraction = rememberBounceInteractionSource()
 
@@ -1144,11 +1443,11 @@ private fun SubduedPendingMissionRow(
     onClick = onClick,
     interactionSource = rowInteraction,
     shape = RoundedCornerShape(18.dp),
-    color = eqColors.surfaceCard.copy(alpha = 0.65f),
+    color = eqColors.surfaceCard.copy(alpha = 0.55f),
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = Modifier
       .fillMaxWidth()
-      .bouncyScale(rowInteraction, scaleDown = 0.98f)
+      .bouncyScale(rowInteraction, scaleDown = 0.96f)
       .testTag("daily_action_card_$slotIndex")
   ) {
     Row(
@@ -1158,22 +1457,34 @@ private fun SubduedPendingMissionRow(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = mission.title,
-          style = MaterialTheme.typography.titleSmall,
-          color = eqColors.textSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.weight(1f)
+      ) {
+        Box(
+          modifier = Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(dimColor.copy(alpha = 0.7f))
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = subtitleOverride ?: "${mission.dimensionTitle} · ${mission.durationLabel} · +${mission.expReward} EXP",
-          style = MaterialTheme.typography.labelSmall,
-          color = eqColors.textTertiary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+          Text(
+            text = mission.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = eqColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = subtitleOverride ?: mission.dimensionTitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = eqColors.textTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
       }
 
       if (showSwap) {
@@ -1184,7 +1495,7 @@ private fun SubduedPendingMissionRow(
           color = eqColors.surfaceVariant,
           modifier = Modifier
             .minimumInteractiveComponentSize()
-            .bouncyScale(swapInteraction, scaleDown = 0.92f)
+            .bouncyScale(swapInteraction, scaleDown = 0.96f)
             .testTag("btn_daily_swap_$slotIndex")
         ) {
           Icon(
@@ -1208,6 +1519,7 @@ private fun CollapsedCompletedMissionRow(
   onClick: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val dimColor = eqColors.dimensionColor(mission.dimensionIndex)
   val interaction = rememberBounceInteractionSource()
 
   Surface(
@@ -1218,7 +1530,7 @@ private fun CollapsedCompletedMissionRow(
     border = BorderStroke(0.6.dp, eqColors.completedBorder),
     modifier = Modifier
       .fillMaxWidth()
-      .bouncyScale(interaction, scaleDown = 0.99f)
+      .bouncyScale(interaction, scaleDown = 0.96f)
       .testTag("daily_action_card_$slotIndex")
   ) {
     Row(
@@ -1235,8 +1547,8 @@ private fun CollapsedCompletedMissionRow(
         MorphCheckBadge(
           checked = true,
           size = 18.dp,
-          checkedContainerColor = eqColors.completedBadge,
-          checkedMarkColor = eqColors.completedTitle
+          checkedContainerColor = dimColor.copy(alpha = 0.22f),
+          checkedMarkColor = dimColor
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
@@ -1283,7 +1595,7 @@ private fun CalmPhraseBanner(
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
     modifier = Modifier
       .fillMaxWidth()
-      .bouncyScale(bannerInteraction, scaleDown = 0.98f)
+      .bouncyScale(bannerInteraction, scaleDown = 0.96f)
       .testTag("btn_hoy_next_phrase")
   ) {
     Row(
@@ -1331,7 +1643,7 @@ private fun CalmPhraseBanner(
           )
           Spacer(modifier = Modifier.height(2.dp))
           Text(
-            text = "${item.author} · Toca para leer otra",
+            text = "${item.author} · Toca para otra",
             style = MaterialTheme.typography.labelSmall,
             color = eqColors.textTertiary
           )

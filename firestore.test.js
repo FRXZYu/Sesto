@@ -251,4 +251,39 @@ test("Owner can manage customMissions, completions, streakFreezes, and dailyPlan
     })
   );
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("dailyPlans").get());
+
+  // cosmetics & equipped cosmetics on user doc
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("cosmetics").doc("theme_ocre_sol").set({
+      userId: ALICE_UID,
+      cosmeticId: "theme_ocre_sol",
+      expSpent: 60,
+      unlockedAtMillis: 1700000000000,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("cosmetics").get());
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set(
+      {
+        ...validUserPayload(ALICE_UID, ts),
+        equippedThemeId: "theme_ocre_sol",
+        equippedFrameId: "frame_aro_ocre",
+      }
+    )
+  );
+
+  // cross-user cannot read or write cosmetics
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("cosmetics").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("cosmetics").doc("theme_ocre_sol").set({
+      userId: BOB_UID,
+      cosmeticId: "theme_ocre_sol",
+      expSpent: 60,
+      unlockedAtMillis: 1700000000000,
+      updatedAt: ts,
+    })
+  );
 });

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -104,6 +106,7 @@ import com.example.data.AppThemeMode
 import com.example.data.FirstDayOfWeek
 import com.example.data.NotificationPreferences
 import com.example.data.ProfilePhotoStorage
+import com.example.model.CosmeticCatalog
 import com.example.model.UserProfile
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
@@ -160,6 +163,7 @@ internal fun ProfileHubPanel(
   onSelectSection: (SettingsSection) -> Unit,
   onOpenSheet: (SettingsSheet) -> Unit,
   onSaveProfileInline: (name: String) -> Unit,
+  onConnectCloud: (openEmailDirectly: Boolean) -> Unit = {},
   onSignOut: (() -> Unit)?,
   sharedTransitionScope: SharedTransitionScope? = null,
   animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -355,7 +359,101 @@ internal fun ProfileHubPanel(
           .widthIn(max = 600.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
       ) {
-        // TU CUENTA: Perfil, Sincronización, Apariencia
+        if (appPreferences.accountEmail.isBlank()) {
+          Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("card_save_in_cloud")
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(eqColors.secondaryContainer),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.CloudUpload,
+                    contentDescription = null,
+                    tint = eqColors.accentText,
+                    modifier = Modifier.size(20.dp)
+                  )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "Guardar en la nube",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = eqColors.textPrimary
+                  )
+                  Text(
+                    text = "Opcional · Respalda tu progreso sin perder nada",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = eqColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Button(
+                  onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onConnectCloud(false)
+                  },
+                  shape = RoundedCornerShape(50),
+                  elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = eqColors.ctaPill,
+                    contentColor = eqColors.onCtaPill
+                  ),
+                  modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_hub_connect_google")
+                ) {
+                  Text("Google", fontWeight = FontWeight.Bold)
+                }
+                Button(
+                  onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onConnectCloud(true)
+                  },
+                  shape = RoundedCornerShape(50),
+                  elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = eqColors.surfaceVariant,
+                    contentColor = eqColors.textPrimary
+                  ),
+                  modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_hub_connect_email")
+                ) {
+                  Text("Correo", fontWeight = FontWeight.SemiBold)
+                }
+              }
+            }
+          }
+        }
+
+        // TU CUENTA: Perfil, Tienda EXP, Sincronización, Apariencia
         ProfileOptionGroup(title = "TU CUENTA") {
           ProfileOptionRow(
             icon = Icons.Outlined.Person,
@@ -366,9 +464,17 @@ internal fun ProfileHubPanel(
           )
           HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
           ProfileOptionRow(
+            icon = Icons.Outlined.WorkspacePremium,
+            title = "Tienda EXP",
+            subtitle = "Tu EXP: ${userProfile.exp}",
+            onClick = { onSelectSection(SettingsSection.SHOP) },
+            testTag = "settings_section_shop"
+          )
+          HorizontalDivider(thickness = 0.8.dp, color = eqColors.hairlineBorder)
+          ProfileOptionRow(
             icon = Icons.Outlined.Sync,
             title = "Sincronización",
-            subtitle = appPreferences.accountEmail.ifBlank { "Respaldo y acceso en la nube" },
+            subtitle = appPreferences.accountEmail.ifBlank { "Guardar en la nube" },
             onClick = { onSelectSection(SettingsSection.SYNC) },
             testTag = "settings_section_sync"
           )
@@ -511,9 +617,9 @@ internal fun ProfileHubPanel(
             .size(48.dp)
             .bouncyScale(
               interactionSource = backInteraction,
-              scaleDown = 0.9f,
-              dampingRatio = 0.6f,
-              stiffness = 350f
+              scaleDown = 0.96f,
+              dampingRatio = 0.75f,
+              stiffness = 400f
             )
             .testTag("btn_settings_back")
         ) {
@@ -549,8 +655,14 @@ internal fun ProfileHubPanel(
       Modifier
     }
 
-    val hairlineColor = eqColors.hairlineBorder
-    val strokeWidthPx = with(density) { 0.9.dp.toPx() }
+    val frameColor = when (appPreferences.equippedFrameId) {
+      CosmeticCatalog.FRAME_ARO_OCRE -> eqColors.dimRelaciones
+      CosmeticCatalog.FRAME_SALVIA_BOTANICA -> eqColors.dimAutoestima
+      else -> eqColors.hairlineBorder
+    }
+    val hasCustomFrame = appPreferences.equippedFrameId == CosmeticCatalog.FRAME_ARO_OCRE ||
+      appPreferences.equippedFrameId == CosmeticCatalog.FRAME_SALVIA_BOTANICA
+    val strokeWidthPx = with(density) { (if (hasCustomFrame) 2.5.dp else 0.9.dp).toPx() }
 
     Box(
       modifier = Modifier
@@ -576,7 +688,7 @@ internal fun ProfileHubPanel(
           val outline = morphShape.createOutline(size, layoutDirection, this)
           drawOutline(
             outline = outline,
-            color = hairlineColor,
+            color = frameColor,
             style = Stroke(width = strokeWidthPx)
           )
         }
@@ -666,9 +778,9 @@ internal fun ProfileHubPanel(
             .size(48.dp)
             .bouncyScale(
               interactionSource = editInteraction,
-              scaleDown = 0.90f,
-              dampingRatio = 0.6f,
-              stiffness = 350f
+              scaleDown = 0.96f,
+              dampingRatio = 0.75f,
+              stiffness = 400f
             )
             .clickable(
               enabled = !isCollapsed,
@@ -790,9 +902,9 @@ internal fun ProfileHubPanel(
                 .minimumInteractiveComponentSize()
                 .bouncyScale(
                   interactionSource = cancelInteraction,
-                  scaleDown = 0.94f,
-                  dampingRatio = 0.6f,
-                  stiffness = 350f
+                  scaleDown = 0.96f,
+                  dampingRatio = 0.75f,
+                  stiffness = 400f
                 )
                 .testTag("btn_profile_card_cancel")
             ) {
@@ -823,9 +935,9 @@ internal fun ProfileHubPanel(
                 .minimumInteractiveComponentSize()
                 .bouncyScale(
                   interactionSource = saveInteraction,
-                  scaleDown = 0.93f,
-                  dampingRatio = 0.6f,
-                  stiffness = 350f
+                  scaleDown = 0.96f,
+                  dampingRatio = 0.75f,
+                  stiffness = 400f
                 )
                 .testTag("btn_profile_card_save")
             ) {
@@ -918,9 +1030,9 @@ private fun ProfileOptionRow(
       .height(64.dp)
       .bouncyScale(
         interactionSource = interaction,
-        scaleDown = 0.98f,
-        dampingRatio = 0.6f,
-        stiffness = 350f
+        scaleDown = 0.96f,
+        dampingRatio = 0.75f,
+        stiffness = 400f
       )
       .clickable(
         interactionSource = interaction,

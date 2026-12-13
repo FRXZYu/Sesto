@@ -39,6 +39,13 @@ data class StreakFreezeResult(
   val remainingExp: Int = 0
 )
 
+data class CosmeticPurchaseResult(
+  val success: Boolean,
+  val message: String,
+  val remainingExp: Int = 0,
+  val unlockedNow: Boolean = false
+)
+
 fun CompletionEntity.toDomain(): CompletionRecord {
   return CompletionRecord(
     id = id,
@@ -70,6 +77,7 @@ class BalanceRepository(
   val completionDao = database.completionDao()
   val dailyPlanDao = database.dailyPlanDao()
   val streakFreezeDao = database.streakFreezeDao()
+  val cosmeticDao = database.cosmeticDao()
 
   companion object {
     const val STREAK_FREEZE_COST_EXP = 100
@@ -190,23 +198,41 @@ class BalanceRepository(
   val notificationPreferences: Flow<NotificationPreferences> = assessmentRepository.notificationPrefsFlow
   val appPreferences: Flow<AppPreferences> = assessmentRepository.appPrefsFlow
 
+  val allCosmeticUnlocks = cosmeticDao.getAllUnlockedCosmetics()
+
+  val unlockedCosmeticIds: Flow<Set<String>> = allCosmeticUnlocks.map { list ->
+    val defaultIds = com.example.model.CosmeticCatalog.items.filter { it.isDefault }.map { it.id }.toSet()
+    defaultIds + list.map { it.id }.toSet()
+  }
+
   val userProfileFlow: Flow<UserProfile> = combine(
     allCompletions,
     allFreezes,
+    allCosmeticUnlocks,
     assessmentRepository.baseProfileFlow,
     currentDayKey
-  ) { completions, freezes, baseProfile, todayDate ->
+  ) { completions, freezes, cosmetics, baseProfile, todayDate ->
     val activeDays = HexagonCalculator.calculateActiveDaysLast14(completions, dayKey)
     val frozenDateSet = freezes.map { it.date }.toSet()
     val streak = HexagonCalculator.calculateStreak(completions, dayKey, frozenDateSet)
-    val spentExp = freezes.sumOf { it.expSpent.coerceAtLeast(0) }
-    val totalExp = HexagonCalculator.calculateTotalExp(completions, freezeExpSpent = spentExp)
+    val earnedExp = HexagonCalculator.calculateEarnedExp(completions)
+    val freezeSpent = freezes.sumOf { it.expSpent.coerceAtLeast(0) }
+    val cosmeticSpent = cosmetics.sumOf { it.expSpent.coerceAtLeast(0) }
+    val availableExp = HexagonCalculator.calculateTotalExp(
+      completions = completions,
+      freezeExpSpent = freezeSpent,
+      cosmeticExpSpent = cosmeticSpent
+    )
     val expToday = HexagonCalculator.calculateExpOnDate(completions, todayDate, onlyCapped = true)
-    val stats = GamificationStats(totalExp = totalExp, expToday = expToday)
+    val stats = GamificationStats(
+      totalExp = availableExp,
+      expToday = expToday,
+      earnedExp = earnedExp
+    )
     baseProfile.copy(
       level = stats.level,
       rank = stats.rank,
-      exp = totalExp,
+      exp = availableExp,
       expToday = expToday,
       completedMissions = completions.size,
       activeStreakDays = streak,
@@ -240,7 +266,9 @@ class BalanceRepository(
       val existing = dailyPlanDao.getPlanForDateOnce(today)
       val catalog = buildFullCatalog(perceivedScores)
       val catalogIds = catalog.map { it.id }.toSet()
-      val validExisting = existing.filter { it.missionId in catalogIds }
+      val validExisting = existing.filter {
+        it.missionId in catalogIds || MissionsProvider.isTwoMinuteMissionId(it.missionId)
+      }
 
       val maxPossibleCount = minOf(targetCount, catalog.size)
       if (validExisting.isNotEmpty() &&
@@ -432,6 +460,46 @@ class BalanceRepository(
     }
   }
 
+  /**
+   * Sustituye un slot pendiente por su versión mínima de 2 minutos para días con poca energía.
+   */
+  suspend fun substituteWithTwoMinuteMission(
+    slotIndex: Int,
+    dimensionIndex: Int
+  ): DailyPlanEntity? {
+    if (slotIndex < 0) return null
+    refreshDayIfNeeded()
+    val today = dayKey.today()
+    return planMutex.withLock {
+      val currentPlan = dailyPlanDao.getPlanForDateOnce(today)
+      val target = currentPlan.firstOrNull { it.slotIndex == slotIndex }
+      val safeDim = (target?.dimensionIndex ?: dimensionIndex).coerceIn(0, 5)
+      val twoMin = MissionsProvider.twoMinuteMissionFor(safeDim)
+
+      if (target != null) {
+        dailyPlanDao.updatePlanSlot(
+          date = today,
+          slotIndex = slotIndex,
+          newMissionId = twoMin.id,
+          newDimensionIndex = twoMin.dimensionIndex
+        )
+      }
+      val updatedEntity = DailyPlanEntity(
+        date = today,
+        slotIndex = slotIndex,
+        missionId = twoMin.id,
+        dimensionIndex = twoMin.dimensionIndex,
+        wasSwapped = true
+      )
+      if (target == null) {
+        dailyPlanDao.insertPlanEntries(listOf(updatedEntity))
+      }
+      CloudSyncHelper.syncDailyPlanInBackground(appContext, listOf(updatedEntity))
+      safeRequestWidgetUpdate()
+      updatedEntity
+    }
+  }
+
   // ==========================================
   // Registro, revisión de utilidad y congelación de racha
   // ==========================================
@@ -517,12 +585,19 @@ class BalanceRepository(
     return planMutex.withLock {
       refreshDayIfNeeded()
       val freezesBefore = streakFreezeDao.getAllFreezesOnce()
-      val spentExp = freezesBefore.sumOf { it.expSpent.coerceAtLeast(0) }
+      val cosmeticsBefore = cosmeticDao.getAllUnlockedCosmeticsOnce()
+      val freezeSpent = freezesBefore.sumOf { it.expSpent.coerceAtLeast(0) }
+      val cosmeticSpent = cosmeticsBefore.sumOf { it.expSpent.coerceAtLeast(0) }
       val frozenSet = freezesBefore.map { it.date }.toSet()
 
       val before = completionDao.getAllCompletions().first().map { it.toDomain() }
-      val oldTotalExp = HexagonCalculator.calculateTotalExp(before, freezeExpSpent = spentExp)
-      val oldLevel = HexagonCalculator.calculateLevel(oldTotalExp)
+      val oldEarnedExp = HexagonCalculator.calculateEarnedExp(before)
+      val oldTotalExp = HexagonCalculator.calculateTotalExp(
+        before,
+        freezeExpSpent = freezeSpent,
+        cosmeticExpSpent = cosmeticSpent
+      )
+      val oldLevel = HexagonCalculator.calculateLevel(oldEarnedExp)
 
       val completedNow = toggleMissionCompletionLocked(
         missionId = missionId,
@@ -534,8 +609,13 @@ class BalanceRepository(
       if (!completedNow) return@withLock null
 
       val after = completionDao.getAllCompletions().first().map { it.toDomain() }
-      val newTotalExp = HexagonCalculator.calculateTotalExp(after, freezeExpSpent = spentExp)
-      val newLevel = HexagonCalculator.calculateLevel(newTotalExp)
+      val newEarnedExp = HexagonCalculator.calculateEarnedExp(after)
+      val newTotalExp = HexagonCalculator.calculateTotalExp(
+        after,
+        freezeExpSpent = freezeSpent,
+        cosmeticExpSpent = cosmeticSpent
+      )
+      val newLevel = HexagonCalculator.calculateLevel(newEarnedExp)
       val actualExpEarned = (newTotalExp - oldTotalExp).coerceAtLeast(0)
       val streak = HexagonCalculator.calculateStreak(after, dayKey, frozenSet)
       val capped = countsTowardDailyCap && actualExpEarned < safeExp
@@ -576,11 +656,13 @@ class BalanceRepository(
 
       val completions = completionDao.getAllCompletions().first().map { it.toDomain() }
       val freezes = streakFreezeDao.getAllFreezesOnce()
+      val cosmetics = cosmeticDao.getAllUnlockedCosmeticsOnce()
       val frozenSet = freezes.map { it.date }.toSet()
       val currentStreak = HexagonCalculator.calculateStreak(completions, dayKey, frozenSet)
       val currentExp = HexagonCalculator.calculateTotalExp(
         completions,
-        freezeExpSpent = freezes.sumOf { it.expSpent.coerceAtLeast(0) }
+        freezeExpSpent = freezes.sumOf { it.expSpent.coerceAtLeast(0) },
+        cosmeticExpSpent = cosmetics.sumOf { it.expSpent.coerceAtLeast(0) }
       )
 
       if (currentStreak < MIN_STREAK_FOR_FREEZE) {
@@ -624,6 +706,68 @@ class BalanceRepository(
         message = "Racha protegida. Mañana te esperamos",
         newStreak = updatedStreak,
         remainingExp = remainingExp
+      )
+    }
+  }
+
+  /**
+   * Compra (si está bloqueado) y equipa un cosmético usando la EXP disponible.
+   * Nunca reduce el nivel del usuario porque el nivel se calcula sobre la EXP ganada.
+   */
+  suspend fun purchaseOrEquipCosmetic(itemId: String): CosmeticPurchaseResult {
+    val item = com.example.model.CosmeticCatalog.findById(itemId)
+      ?: return CosmeticPurchaseResult(success = false, message = "Artículo no encontrado")
+    return planMutex.withLock {
+      val completions = completionDao.getAllCompletions().first().map { it.toDomain() }
+      val freezes = streakFreezeDao.getAllFreezesOnce()
+      val cosmetics = cosmeticDao.getAllUnlockedCosmeticsOnce()
+      val currentExp = HexagonCalculator.calculateTotalExp(
+        completions,
+        freezeExpSpent = freezes.sumOf { it.expSpent.coerceAtLeast(0) },
+        cosmeticExpSpent = cosmetics.sumOf { it.expSpent.coerceAtLeast(0) }
+      )
+
+      val alreadyUnlocked = item.isDefault || cosmetics.any { it.id == item.id }
+      var unlockedNow = false
+      var remainingExp = currentExp
+
+      if (!alreadyUnlocked) {
+        if (currentExp < item.expCost) {
+          return@withLock CosmeticPurchaseResult(
+            success = false,
+            message = "Necesitas ${item.expCost - currentExp} EXP más para desbloquear ${item.title}",
+            remainingExp = currentExp
+          )
+        }
+        val unlockEntity = com.example.data.db.CosmeticUnlockEntity(
+          id = item.id,
+          expSpent = item.expCost,
+          unlockedAtMillis = dayKey.currentMillis()
+        )
+        val rowId = cosmeticDao.insertUnlock(unlockEntity)
+        if (rowId > 0L) {
+          unlockedNow = true
+          remainingExp = (currentExp - item.expCost).coerceAtLeast(0)
+          CloudSyncHelper.syncCosmeticUnlockInBackground(appContext, unlockEntity)
+        }
+      }
+
+      when (item.type) {
+        com.example.model.CosmeticType.THEME_ACCENT -> assessmentRepository.setEquippedThemeId(item.id)
+        com.example.model.CosmeticType.AVATAR_FRAME -> assessmentRepository.setEquippedFrameId(item.id)
+      }
+      CloudSyncHelper.syncUserAccountInBackground(appContext)
+      safeRequestWidgetUpdate()
+
+      CosmeticPurchaseResult(
+        success = true,
+        message = if (unlockedNow) {
+          "${item.title} desbloqueado y activado"
+        } else {
+          "${item.title} activado"
+        },
+        remainingExp = remainingExp,
+        unlockedNow = unlockedNow
       )
     }
   }

@@ -239,7 +239,7 @@ fun WeeklyChallengeCard(
             modifier = Modifier
               .weight(1f)
               .height(44.dp)
-              .bouncyScale(acceptInteraction, scaleDown = 0.94f)
+              .bouncyScale(acceptInteraction, scaleDown = 0.96f)
               .testTag("btn_accept_weekly_challenge")
           ) {
             Text(
@@ -292,7 +292,7 @@ fun WeeklyChallengeCard(
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
           modifier = Modifier
             .height(44.dp)
-            .bouncyScale(detailsInteraction, scaleDown = 0.94f)
+            .bouncyScale(detailsInteraction, scaleDown = 0.96f)
             .testTag("btn_details_weekly_challenge")
         ) {
           Text(

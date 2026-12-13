@@ -47,20 +47,21 @@ val OnSageContainerDark = Color(0xFFAAD0B8)
 val SageContainerLight = Color(0xFFE7EFEA)
 val OnSageContainerLight = Color(0xFF274734)
 
-// Monochrome + Sage Dimension Steps (zero purple/neon hues)
-val ColorDim0Light = SageTextLight
-val ColorDim1Light = TextPrimaryLight
-val ColorDim2Light = Color(0xFF4B735B)
-val ColorDim3Light = Color(0xFF3E3C38)
-val ColorDim4Light = SageAccentMuted
-val ColorDim5Light = TextSecondaryLight
+// 6 matices apagados y distinguibles por dimensión:
+// 0 Salvia · 1 Terracota · 2 Azul pizarra · 3 Ocre · 4 Ciruela · 5 Arena
+val ColorDim0Light = Color(0xFF456F56) // Salvia
+val ColorDim1Light = Color(0xFFA8543F) // Terracota
+val ColorDim2Light = Color(0xFF476982) // Azul pizarra
+val ColorDim3Light = Color(0xFF946E2B) // Ocre
+val ColorDim4Light = Color(0xFF7D5474) // Ciruela
+val ColorDim5Light = Color(0xFF837253) // Arena
 
-val ColorDim0Dark = SageAccent
-val ColorDim1Dark = TextPrimaryDark
-val ColorDim2Dark = SageAccentSoft
-val ColorDim3Dark = Color(0xFFC8C5BF)
-val ColorDim4Dark = SageAccentMuted
-val ColorDim5Dark = TextSecondaryDark
+val ColorDim0Dark = Color(0xFF7FA88F)  // Salvia
+val ColorDim1Dark = Color(0xFFC9806B)  // Terracota
+val ColorDim2Dark = Color(0xFF7695AD)  // Azul pizarra
+val ColorDim3Dark = Color(0xFFC8A15E)  // Ocre
+val ColorDim4Dark = Color(0xFFA77F9E)  // Ciruela
+val ColorDim5Dark = Color(0xFFC7B89C)  // Arena
 
 // ScoreTier Monochrome + Sage Tokens
 val TierCriticalLight = TextSecondaryLight

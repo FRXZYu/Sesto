@@ -151,7 +151,7 @@ fun RatingSelector(
         Box(
           modifier = Modifier
             .scale(scale)
-            .bouncyClick(scaleDown = 0.90f) {
+            .bouncyClick(scaleDown = 0.96f) {
               onScoreSelected(score)
             }
             .clip(RoundedCornerShape(12.dp))

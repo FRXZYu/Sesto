@@ -1,9 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,42 +18,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.equilibrioColors
-import com.valentinilk.shimmer.Shimmer
-import com.valentinilk.shimmer.ShimmerBounds
-import com.valentinilk.shimmer.defaultShimmerTheme
-import com.valentinilk.shimmer.rememberShimmer
-import com.valentinilk.shimmer.shimmer
 
 @Composable
-fun rememberMonochromeShimmer(): Shimmer {
+private fun rememberSkeletonEntranceAlpha(): Float {
   val animScale = rememberAnimatorDurationScale()
-  val duration = if (animScale <= 0f) 0 else (1200 * animScale).toInt().coerceAtLeast(300)
-  return rememberShimmer(
-    shimmerBounds = ShimmerBounds.View,
-    theme = defaultShimmerTheme.copy(
-      animationSpec = infiniteRepeatable(
-        animation = tween(durationMillis = duration.coerceAtLeast(1), easing = LinearEasing),
-        repeatMode = RepeatMode.Restart
-      ),
-      shaderColors = if (animScale <= 0f) {
-        listOf(
-          MaterialTheme.equilibrioColors.surfaceVariant.copy(alpha = 0.7f),
-          MaterialTheme.equilibrioColors.surfaceVariant.copy(alpha = 0.7f)
-        )
-      } else {
-        listOf(
-          MaterialTheme.equilibrioColors.surfaceVariant.copy(alpha = 0.55f),
-          MaterialTheme.equilibrioColors.surfaceElevated.copy(alpha = 0.95f),
-          MaterialTheme.equilibrioColors.surfaceVariant.copy(alpha = 0.55f)
-        )
-      }
-    )
-  )
+  val alphaAnim = remember { Animatable(if (animScale <= 0f) 1f else 0.45f) }
+  LaunchedEffect(animScale) {
+    if (animScale <= 0f) {
+      alphaAnim.snapTo(1f)
+    } else {
+      alphaAnim.animateTo(1f, equilibrioTween(200, animScale))
+    }
+  }
+  return alphaAnim.value
 }
 
 @Composable
@@ -64,18 +46,19 @@ fun EquilibrioCardSkeleton(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val shimmer = rememberMonochromeShimmer()
+  val entranceAlpha = rememberSkeletonEntranceAlpha()
 
   Surface(
     shape = RoundedCornerShape(22.dp),
     color = eqColors.surfaceCard,
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-    modifier = modifier.fillMaxWidth()
+    modifier = modifier
+      .fillMaxWidth()
+      .alpha(entranceAlpha)
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .shimmer(shimmer)
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -125,18 +108,19 @@ fun EquilibrioRestorationSkeleton(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val shimmer = rememberMonochromeShimmer()
+  val entranceAlpha = rememberSkeletonEntranceAlpha()
 
   Surface(
     shape = RoundedCornerShape(22.dp),
     color = eqColors.surfaceCard,
     border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-    modifier = modifier.fillMaxWidth()
+    modifier = modifier
+      .fillMaxWidth()
+      .alpha(entranceAlpha)
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .shimmer(shimmer)
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -181,10 +165,12 @@ fun EquilibrioDailyDeckSkeleton(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val shimmer = rememberMonochromeShimmer()
+  val entranceAlpha = rememberSkeletonEntranceAlpha()
 
   Column(
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier
+      .fillMaxWidth()
+      .alpha(entranceAlpha),
     verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
     repeat(2) {
@@ -197,7 +183,6 @@ fun EquilibrioDailyDeckSkeleton(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .shimmer(shimmer)
             .padding(horizontal = 16.dp, vertical = 14.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {

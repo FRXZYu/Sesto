@@ -143,10 +143,11 @@ fun FocusAndGoalScreen(
       ) {
         DimensionsProvider.dimensions.forEach { dim ->
           val isSelected = dim.index in selectedFocus
+          val dimAccent = eqColors.dimensionColor(dim.index)
           val interaction = rememberBounceInteractionSource()
           val bg by animateColorAsState(
-            targetValue = if (isSelected) eqColors.accentPrimary else eqColors.surfaceCard,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            targetValue = if (isSelected) dimAccent else eqColors.surfaceCard,
+            animationSpec = spring(dampingRatio = 0.75f, stiffness = 400f),
             label = "focus_chip_bg_${dim.index}"
           )
 
@@ -164,14 +165,13 @@ fun FocusAndGoalScreen(
             color = bg,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .bouncyScale(interaction, scaleDown = 0.94f)
+              .bouncyScale(interaction, scaleDown = 0.96f)
               .testTag("focus_dim_option_${dim.index}")
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
-              val dimAccent = eqColors.dimensionColor(dim.index)
               Box(
                 modifier = Modifier
                   .size(24.dp)

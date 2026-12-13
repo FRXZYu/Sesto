@@ -414,7 +414,7 @@ fun CreateMissionDialog(
                     color = if (!isHabit) eqColors.accentPrimary else Color.Transparent,
                     modifier = Modifier
                       .minimumInteractiveComponentSize()
-                      .bouncyScale(noChipInteraction, scaleDown = 0.94f)
+                      .bouncyScale(noChipInteraction, scaleDown = 0.96f)
                       .testTag("habit_no_chip")
                   ) {
                     Text(
@@ -436,7 +436,7 @@ fun CreateMissionDialog(
                     color = if (isHabit) eqColors.accentPrimary else Color.Transparent,
                     modifier = Modifier
                       .minimumInteractiveComponentSize()
-                      .bouncyScale(yesChipInteraction, scaleDown = 0.94f)
+                      .bouncyScale(yesChipInteraction, scaleDown = 0.96f)
                       .testTag("habit_yes_chip")
                   ) {
                     Text(
@@ -459,7 +459,7 @@ fun CreateMissionDialog(
                   color = eqColors.surfaceVariant,
                   modifier = Modifier
                     .fillMaxWidth()
-                    .bouncyScale(editHabitInteraction, scaleDown = 0.97f)
+                    .bouncyScale(editHabitInteraction, scaleDown = 0.96f)
                     .testTag("habit_schedule_summary_chip")
                 ) {
                   Row(

@@ -81,6 +81,9 @@ import com.example.model.PatternInsight
 import com.example.model.ReportFilter
 import com.example.ui.components.ExpandedHexagonRadarChart
 import com.example.ui.components.bouncyScale
+import com.example.ui.components.equilibrioSpring
+import com.example.ui.components.equilibrioTween
+import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.equilibrioColors
 
@@ -203,7 +206,7 @@ fun ReportScreen(
               horizontalAlignment = Alignment.CenterHorizontally
             ) {
               Text(
-                text = "GEOMETRÍA DE TU EQUILIBRIO",
+                text = "TU HEXÁGONO",
                 style = MaterialTheme.typography.labelMedium.copy(
                   fontWeight = FontWeight.Bold,
                   letterSpacing = 1.sp
@@ -213,9 +216,9 @@ fun ReportScreen(
               Spacer(modifier = Modifier.height(2.dp))
               Text(
                 text = if (report.previousScores != null) {
-                  "Hexágono actual vs respuestas anteriores superpuestas"
+                  "Comparativa con tu evaluación anterior"
                 } else {
-                  "Toca un vértice para explorar su diagnóstico abajo"
+                  "Toca un área para ver su detalle"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = eqColors.textTertiary
@@ -396,7 +399,7 @@ fun ReportScreen(
             .testTag("btn_continue_footer")
         ) {
           Text(
-            text = if (isProfileCompleted) "Volver al Panel Principal" else "Continuar al Perfil y Metas",
+            text = if (isProfileCompleted) "Volver a Hoy" else "Ir a mis misiones",
             style = MaterialTheme.typography.labelLarge.copy(
               fontWeight = FontWeight.Bold,
               fontSize = 15.sp
@@ -411,7 +414,7 @@ fun ReportScreen(
         }
 
         Text(
-          text = "Equilibrio · 6 Dimensiones Vitales",
+          text = "Equilibrio · 6 áreas",
           style = MaterialTheme.typography.labelSmall,
           color = eqColors.textTertiary,
           modifier = Modifier
@@ -443,7 +446,7 @@ private fun ReportCompactHeader(
   ) {
     Column(modifier = Modifier.weight(1f)) {
       Text(
-        text = "Estadística Hexagonal",
+        text = "Tu hexágono",
         style = MaterialTheme.typography.titleLarge.copy(
           fontWeight = FontWeight.SemiBold,
           fontSize = 20.sp
@@ -478,7 +481,7 @@ private fun ReportCompactHeader(
         modifier = Modifier
           .minimumInteractiveComponentSize()
           .size(42.dp)
-          .bouncyScale(retakeInteraction, scaleDown = 0.90f)
+          .bouncyScale(retakeInteraction, scaleDown = 0.96f)
           .testTag("btn_retake_header")
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -503,7 +506,7 @@ private fun ReportCompactHeader(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
           .height(42.dp)
-          .bouncyScale(continueInteraction, scaleDown = 0.93f)
+          .bouncyScale(continueInteraction, scaleDown = 0.96f)
           .testTag("btn_continue_header")
       ) {
         Text(
@@ -537,7 +540,7 @@ private fun WisdomQuoteCard(quote: String, author: String) {
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-          text = "PENSAMIENTO GUÍA",
+          text = "PARA HOY",
           style = MaterialTheme.typography.labelSmall.copy(
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
@@ -578,6 +581,7 @@ private fun ReportDeckSwitcher(
   onSelectTab: (ReportDeckTab) -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
   Surface(
     shape = RoundedCornerShape(18.dp),
     color = eqColors.surfaceVariant,
@@ -594,7 +598,7 @@ private fun ReportDeckSwitcher(
         val interaction = rememberBounceInteractionSource()
         val bg by animateColorAsState(
           targetValue = if (selected) eqColors.surfaceCard else Color.Transparent,
-          animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+          animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
           label = "report_tab_bg_${tab.name}"
         )
         val label = when (tab) {
@@ -611,7 +615,7 @@ private fun ReportDeckSwitcher(
           modifier = Modifier
             .weight(1f)
             .height(38.dp)
-            .bouncyScale(interaction, scaleDown = 0.94f)
+            .bouncyScale(interaction, scaleDown = 0.96f)
             .testTag("report_tab_${tab.name.lowercase()}")
         ) {
           Box(contentAlignment = Alignment.Center) {
@@ -786,7 +790,7 @@ private fun KpiMiniCard(
     shape = RoundedCornerShape(12.dp),
     color = eqColors.surfaceVariant,
     modifier = modifier.then(
-      if (onClick != null) Modifier.bouncyScale(interaction, scaleDown = 0.94f) else Modifier
+      if (onClick != null) Modifier.bouncyScale(interaction, scaleDown = 0.96f) else Modifier
     )
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
@@ -858,10 +862,11 @@ private fun ReportFilterPill(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
   val interaction = rememberBounceInteractionSource()
   val bg by animateColorAsState(
     targetValue = if (selected) eqColors.accentPrimary else eqColors.surfaceCard,
-    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+    animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
     label = "report_filter_bg_$label"
   )
 
@@ -872,7 +877,7 @@ private fun ReportFilterPill(
     color = bg,
     modifier = modifier
       .height(36.dp)
-      .bouncyScale(interaction, scaleDown = 0.94f)
+      .bouncyScale(interaction, scaleDown = 0.96f)
   ) {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
       Text(
@@ -900,6 +905,7 @@ private fun InPlaceDiagnosticExplorerCard(
   onNext: () -> Unit
 ) {
   val eqColors = MaterialTheme.equilibrioColors
+  val animScale = rememberAnimatorDurationScale()
   val prevInteraction = rememberBounceInteractionSource()
   val nextInteraction = rememberBounceInteractionSource()
 
@@ -926,8 +932,8 @@ private fun InPlaceDiagnosticExplorerCard(
           targetState = diagnostic,
           transitionSpec = {
             val offset = if (slideDirection >= 0) 40 else -40
-            (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { offset }) togetherWith
-              (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -offset / 2 })
+            (fadeIn(equilibrioTween(220, animScale)) + slideInHorizontally(equilibrioTween(220, animScale)) { offset }) togetherWith
+              (fadeOut(equilibrioTween(150, animScale)) + slideOutHorizontally(equilibrioTween(150, animScale)) { -offset / 2 })
           },
           modifier = Modifier.weight(1f),
           label = "diag_header_slide"
@@ -1012,7 +1018,7 @@ private fun InPlaceDiagnosticExplorerCard(
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(34.dp)
-                .bouncyScale(prevInteraction, scaleDown = 0.88f)
+                .bouncyScale(prevInteraction, scaleDown = 0.96f)
                 .testTag("btn_diag_prev")
             ) {
               Box(contentAlignment = Alignment.Center) {
@@ -1043,7 +1049,7 @@ private fun InPlaceDiagnosticExplorerCard(
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(34.dp)
-                .bouncyScale(nextInteraction, scaleDown = 0.88f)
+                .bouncyScale(nextInteraction, scaleDown = 0.96f)
                 .testTag("btn_diag_next")
             ) {
               Box(contentAlignment = Alignment.Center) {
@@ -1073,7 +1079,7 @@ private fun InPlaceDiagnosticExplorerCard(
           val subInteraction = rememberBounceInteractionSource()
           val subBg by animateColorAsState(
             targetValue = if (selected) eqColors.surfaceCard else Color.Transparent,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
             label = "diag_subtab_bg_${subTab.name}"
           )
           Surface(
@@ -1084,7 +1090,7 @@ private fun InPlaceDiagnosticExplorerCard(
             modifier = Modifier
               .weight(1f)
               .height(32.dp)
-              .bouncyScale(subInteraction, scaleDown = 0.94f)
+              .bouncyScale(subInteraction, scaleDown = 0.96f)
           ) {
             Box(contentAlignment = Alignment.Center) {
               Text(
@@ -1104,9 +1110,9 @@ private fun InPlaceDiagnosticExplorerCard(
       AnimatedContent(
         targetState = Pair(diagnostic, activeSubTab),
         transitionSpec = {
-          (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-            slideInVertically(tween(220)) { it / 12 }) togetherWith
-            (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 12 })
+          (fadeIn(equilibrioTween(220, animScale, FastOutSlowInEasing)) +
+            slideInVertically(equilibrioTween(220, animScale)) { it / 12 }) togetherWith
+            (fadeOut(equilibrioTween(150, animScale)) + slideOutVertically(equilibrioTween(150, animScale)) { -it / 12 })
         },
         label = "diag_sub_content"
       ) { (diag, sub) ->
@@ -1301,7 +1307,7 @@ private fun InPlacePatternPagerCard(
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(34.dp)
-                .bouncyScale(prevInteraction, scaleDown = 0.88f)
+                .bouncyScale(prevInteraction, scaleDown = 0.96f)
                 .testTag("btn_pattern_prev")
             ) {
               Box(contentAlignment = Alignment.Center) {
@@ -1332,7 +1338,7 @@ private fun InPlacePatternPagerCard(
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(34.dp)
-                .bouncyScale(nextInteraction, scaleDown = 0.88f)
+                .bouncyScale(nextInteraction, scaleDown = 0.96f)
                 .testTag("btn_pattern_next")
             ) {
               Box(contentAlignment = Alignment.Center) {
@@ -1348,12 +1354,13 @@ private fun InPlacePatternPagerCard(
         }
       }
 
+      val patternAnimScale = rememberAnimatorDurationScale()
       AnimatedContent(
         targetState = insight,
         transitionSpec = {
           val offset = if (slideDirection >= 0) 50 else -50
-          (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { offset }) togetherWith
-            (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -offset / 2 })
+          (fadeIn(equilibrioTween(220, patternAnimScale)) + slideInHorizontally(equilibrioTween(220, patternAnimScale)) { offset }) togetherWith
+            (fadeOut(equilibrioTween(150, patternAnimScale)) + slideOutHorizontally(equilibrioTween(150, patternAnimScale)) { -offset / 2 })
         },
         label = "report_pattern_slide"
       ) { item ->

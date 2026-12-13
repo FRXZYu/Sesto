@@ -364,7 +364,7 @@ fun QuestionnaireScreen(
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = "Generar Estadística Hexagonal",
+            text = "Ver mi hexágono",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
           )
         } else {

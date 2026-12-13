@@ -34,7 +34,9 @@ data class AppPreferences(
   val dailyGoalCount: Int = 3,
   val confirmHabitCompletion: Boolean = true,
   val accountEmail: String = "",
-  val lastGoalChangeReason: String = ""
+  val lastGoalChangeReason: String = "",
+  val equippedThemeId: String = com.example.model.CosmeticCatalog.DEFAULT_THEME_ID,
+  val equippedFrameId: String = com.example.model.CosmeticCatalog.DEFAULT_FRAME_ID
 )
 
 class AssessmentRepository(context: Context) {
@@ -108,6 +110,10 @@ class AssessmentRepository(context: Context) {
     private const val KEY_CONFIRM_HABIT_COMPLETION = "key_confirm_habit_completion"
     private const val KEY_ACCOUNT_EMAIL = "key_account_email"
     private const val KEY_GOAL_CHANGE_REASON = "key_goal_change_reason"
+    private const val KEY_EQUIPPED_THEME_ID = "key_equipped_theme_id"
+    private const val KEY_EQUIPPED_FRAME_ID = "key_equipped_frame_id"
+    private const val KEY_LAST_MORNING_MESSAGE_DATE = "key_last_morning_message_date"
+    private const val KEY_LAST_EVENING_MESSAGE_DATE = "key_last_evening_message_date"
   }
 
   fun hasCompletedAssessment(): Boolean {
@@ -403,13 +409,19 @@ class AssessmentRepository(context: Context) {
     val confirmHabits = prefs.getBoolean(KEY_CONFIRM_HABIT_COMPLETION, true)
     val email = prefs.getString(KEY_ACCOUNT_EMAIL, "") ?: ""
     val reason = prefs.getString(KEY_GOAL_CHANGE_REASON, "") ?: ""
+    val equippedTheme = prefs.getString(KEY_EQUIPPED_THEME_ID, null)
+      ?.takeIf { it.isNotBlank() } ?: com.example.model.CosmeticCatalog.DEFAULT_THEME_ID
+    val equippedFrame = prefs.getString(KEY_EQUIPPED_FRAME_ID, null)
+      ?.takeIf { it.isNotBlank() } ?: com.example.model.CosmeticCatalog.DEFAULT_FRAME_ID
     return AppPreferences(
       themeMode = themeMode,
       firstDayOfWeek = firstDay,
       dailyGoalCount = dailyGoal,
       confirmHabitCompletion = confirmHabits,
       accountEmail = email,
-      lastGoalChangeReason = reason
+      lastGoalChangeReason = reason,
+      equippedThemeId = equippedTheme,
+      equippedFrameId = equippedFrame
     )
   }
 
@@ -417,7 +429,9 @@ class AssessmentRepository(context: Context) {
     val clean = update.copy(
       dailyGoalCount = update.dailyGoalCount.coerceIn(1, 6),
       accountEmail = update.accountEmail.trim(),
-      lastGoalChangeReason = update.lastGoalChangeReason.trim()
+      lastGoalChangeReason = update.lastGoalChangeReason.trim(),
+      equippedThemeId = update.equippedThemeId.ifBlank { com.example.model.CosmeticCatalog.DEFAULT_THEME_ID },
+      equippedFrameId = update.equippedFrameId.ifBlank { com.example.model.CosmeticCatalog.DEFAULT_FRAME_ID }
     )
     prefs.edit()
       .putString(KEY_THEME_MODE, clean.themeMode.name)
@@ -426,6 +440,8 @@ class AssessmentRepository(context: Context) {
       .putBoolean(KEY_CONFIRM_HABIT_COMPLETION, clean.confirmHabitCompletion)
       .putString(KEY_ACCOUNT_EMAIL, clean.accountEmail)
       .putString(KEY_GOAL_CHANGE_REASON, clean.lastGoalChangeReason)
+      .putString(KEY_EQUIPPED_THEME_ID, clean.equippedThemeId)
+      .putString(KEY_EQUIPPED_FRAME_ID, clean.equippedFrameId)
       .apply()
     _appPrefsFlow.value = clean
   }
@@ -448,6 +464,28 @@ class AssessmentRepository(context: Context) {
 
   fun saveAccountEmail(email: String) {
     updateAppPreferences(readAppPreferences().copy(accountEmail = email.trim()))
+  }
+
+  fun setEquippedThemeId(themeId: String) {
+    updateAppPreferences(readAppPreferences().copy(equippedThemeId = themeId))
+  }
+
+  fun setEquippedFrameId(frameId: String) {
+    updateAppPreferences(readAppPreferences().copy(equippedFrameId = frameId))
+  }
+
+  fun getLastMorningMessageDate(): String =
+    prefs.getString(KEY_LAST_MORNING_MESSAGE_DATE, "") ?: ""
+
+  fun getLastEveningMessageDate(): String =
+    prefs.getString(KEY_LAST_EVENING_MESSAGE_DATE, "") ?: ""
+
+  fun markDailyMessageSeen(kind: com.example.domain.DailyMessageKind, dateKey: String) {
+    val key = when (kind) {
+      com.example.domain.DailyMessageKind.MORNING_GREETING -> KEY_LAST_MORNING_MESSAGE_DATE
+      com.example.domain.DailyMessageKind.EVENING_RECAP -> KEY_LAST_EVENING_MESSAGE_DATE
+    }
+    prefs.edit().putString(key, dateKey).apply()
   }
 
   private fun readBaseProfile(): UserProfile {
@@ -520,6 +558,10 @@ class AssessmentRepository(context: Context) {
     val dailyGoalCount = (cloudData["dailyGoalCount"] as? Number)?.toInt()?.coerceIn(1, 6) ?: 3
     val confirmHabits = cloudData["confirmHabitCompletion"] as? Boolean ?: true
     val goalChangeReason = (cloudData["lastGoalChangeReason"] as? String).orEmpty()
+    val equippedThemeId = (cloudData["equippedThemeId"] as? String)
+      ?.takeIf { it.isNotBlank() } ?: com.example.model.CosmeticCatalog.DEFAULT_THEME_ID
+    val equippedFrameId = (cloudData["equippedFrameId"] as? String)
+      ?.takeIf { it.isNotBlank() } ?: com.example.model.CosmeticCatalog.DEFAULT_FRAME_ID
 
     val dailyReminderEnabled = cloudData["dailyReminderEnabled"] as? Boolean ?: false
     val dailyReminderHour = (cloudData["dailyReminderHour"] as? Number)?.toInt()?.coerceIn(0, 23) ?: 20
@@ -592,7 +634,9 @@ class AssessmentRepository(context: Context) {
         dailyGoalCount = dailyGoalCount,
         confirmHabitCompletion = confirmHabits,
         accountEmail = email,
-        lastGoalChangeReason = goalChangeReason
+        lastGoalChangeReason = goalChangeReason,
+        equippedThemeId = equippedThemeId,
+        equippedFrameId = equippedFrameId
       )
     )
 

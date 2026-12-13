@@ -3,13 +3,6 @@ package com.example.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,9 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
+import com.example.ui.components.equilibrioSpring
+import com.example.ui.components.equilibrioTween
+import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.theme.equilibrioColors
 import kotlinx.coroutines.delay
 
@@ -72,35 +67,31 @@ fun LoadingScreen(
   modifier: Modifier = Modifier
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val entranceScale = remember { Animatable(0.9f) }
-  val entranceAlpha = remember { Animatable(0f) }
+  val animScale = rememberAnimatorDurationScale()
+  val entranceScale = remember { Animatable(if (animScale <= 0f) 1f else 0.9f) }
+  val entranceAlpha = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
+  val progressAnim = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
 
-  val infiniteTransition = rememberInfiniteTransition(label = "loading_pulse")
-  val iconPulse by infiniteTransition.animateFloat(
-    initialValue = 0.94f,
-    targetValue = 1.06f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(900, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "icon_pulse"
-  )
+  LaunchedEffect(message, animScale) {
+    if (animScale <= 0f) {
+      entranceScale.snapTo(1f)
+      entranceAlpha.snapTo(1f)
+      progressAnim.snapTo(1f)
+      onFinished()
+    } else {
+      entranceScale.snapTo(0.9f)
+      entranceAlpha.snapTo(0f)
+      progressAnim.snapTo(0f)
 
-  val progressAnim = remember { Animatable(0f) }
-
-  LaunchedEffect(message) {
-    entranceScale.snapTo(0.9f)
-    entranceAlpha.snapTo(0f)
-    progressAnim.snapTo(0f)
-
-    entranceAlpha.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
-    entranceScale.animateTo(
-      1f,
-      spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-    )
-    progressAnim.animateTo(1f, tween(1150, easing = LinearEasing))
-    delay(120)
-    onFinished()
+      entranceAlpha.animateTo(1f, equilibrioTween(320, animScale, FastOutSlowInEasing))
+      entranceScale.animateTo(
+        1f,
+        equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
+      )
+      progressAnim.animateTo(1f, equilibrioTween(1150, animScale, LinearEasing))
+      delay((120 * animScale).toLong().coerceAtLeast(1L))
+      onFinished()
+    }
   }
 
   Box(
@@ -128,15 +119,14 @@ fun LoadingScreen(
       Surface(
         shape = CircleShape,
         color = eqColors.surfaceCard,
-        modifier = Modifier
-          .size(96.dp)
-          .scale(iconPulse)
+        modifier = Modifier.size(96.dp)
       ) {
         Box(contentAlignment = Alignment.Center) {
           if (orbitComposition != null) {
             LottieAnimation(
               composition = orbitComposition,
-              iterations = LottieConstants.IterateForever,
+              isPlaying = animScale > 0f,
+              iterations = 1,
               modifier = Modifier.size(84.dp)
             )
           } else {

@@ -295,7 +295,7 @@ fun EmailAuthScreen(
             color = eqColors.surfaceCard,
             modifier = Modifier
               .size(48.dp)
-              .bouncyScale(backInteraction, scaleDown = 0.88f)
+              .bouncyScale(backInteraction, scaleDown = 0.96f)
               .testTag("btn_email_auth_back")
           ) {
             Box(contentAlignment = Alignment.Center) {
@@ -343,9 +343,9 @@ fun EmailAuthScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
               text = if (activeMode == EmailAuthMode.SIGN_IN) {
-                "Recupera automáticamente tu progreso, hábitos y metas guardados en la nube."
+                "Recupera tu progreso y hábitos guardados."
               } else {
-                "Sincroniza todo tu progreso en Firebase Firestore para no perder nada si cambias de dispositivo."
+                "Guarda tu progreso en la nube para no perderlo."
               },
               style = MaterialTheme.typography.bodyMedium,
               color = eqColors.textSecondary
@@ -630,7 +630,7 @@ fun EmailAuthScreen(
                 modifier = Modifier
                   .fillMaxWidth()
                   .minimumInteractiveComponentSize()
-                  .bouncyScale(linkInteraction, scaleDown = 0.95f)
+                  .bouncyScale(linkInteraction, scaleDown = 0.96f)
                   .testTag("btn_link_google_with_password")
               ) {
                 Text(
@@ -664,7 +664,7 @@ fun EmailAuthScreen(
                 .fillMaxWidth()
                 .height(54.dp)
                 .minimumInteractiveComponentSize()
-                .bouncyScale(submitInteraction, scaleDown = 0.95f)
+                .bouncyScale(submitInteraction, scaleDown = 0.96f)
                 .testTag("btn_email_auth_submit")
             ) {
               if (combinedLoading) {
@@ -722,7 +722,7 @@ fun EmailAuthScreen(
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = "Tus datos se sincronizan en la nube con Firebase Firestore igual que con Google.",
+            text = "Tu progreso y hábitos se respaldan de forma segura en la nube.",
             style = MaterialTheme.typography.bodySmall,
             color = eqColors.textSecondary
           )

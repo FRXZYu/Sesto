@@ -2,13 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -46,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.EquilibrioRestorationSkeleton
 import com.example.ui.components.bouncyScale
+import com.example.ui.components.equilibrioSpring
+import com.example.ui.components.equilibrioTween
+import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
 import com.example.ui.theme.EditorialSerif
 import com.example.ui.theme.GoogleBrandBlue
@@ -105,6 +106,8 @@ fun LoginScreen(
   onContinueWithGoogle: () -> Unit,
   onOpenEmailSignIn: () -> Unit = {},
   onRequiresPasswordLink: (email: String, credential: AuthCredential) -> Unit = { _, _ -> },
+  onBack: (() -> Unit)? = null,
+  onSkip: (() -> Unit)? = null,
   isExternalLoading: Boolean = false,
   externalError: String? = null,
   modifier: Modifier = Modifier
@@ -153,58 +156,34 @@ fun LoginScreen(
     }
   }
 
-  var showHeader by remember { mutableStateOf(false) }
-  var showSlogan by remember { mutableStateOf(false) }
-  var showButton by remember { mutableStateOf(false) }
-  var showLegal by remember { mutableStateOf(false) }
+  val animScale = rememberAnimatorDurationScale()
+  var showHeader by remember { mutableStateOf(animScale <= 0f) }
+  var showSlogan by remember { mutableStateOf(animScale <= 0f) }
+  var showButton by remember { mutableStateOf(animScale <= 0f) }
+  var showLegal by remember { mutableStateOf(animScale <= 0f) }
 
-  LaunchedEffect(Unit) {
-    showHeader = true
-    delay(110)
-    showSlogan = true
-    delay(110)
-    showButton = true
-    delay(90)
-    showLegal = true
+  LaunchedEffect(animScale) {
+    if (animScale <= 0f) {
+      showHeader = true
+      showSlogan = true
+      showButton = true
+      showLegal = true
+    } else {
+      showHeader = true
+      delay((110 * animScale).toLong().coerceAtLeast(1L))
+      showSlogan = true
+      delay((110 * animScale).toLong().coerceAtLeast(1L))
+      showButton = true
+      delay((90 * animScale).toLong().coerceAtLeast(1L))
+      showLegal = true
+    }
   }
-
-  val infiniteTransition = rememberInfiniteTransition(label = "login_squares_float")
-  val floatTopRight by infiniteTransition.animateFloat(
-    initialValue = -5f,
-    targetValue = 5f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "float_top_right"
-  )
-  val floatMidLeft by infiniteTransition.animateFloat(
-    initialValue = 6f,
-    targetValue = -6f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "float_mid_left"
-  )
-  val floatLowerRight by infiniteTransition.animateFloat(
-    initialValue = -4f,
-    targetValue = 6f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "float_lower_right"
-  )
 
   val buttonInteraction = rememberBounceInteractionSource()
   val isButtonPressed by buttonInteraction.collectIsPressedAsState()
   val arrowNudge by animateDpAsState(
-    targetValue = if (isButtonPressed) 4.dp else 0.dp,
-    animationSpec = spring(
-      dampingRatio = Spring.DampingRatioMediumBouncy,
-      stiffness = Spring.StiffnessMedium
-    ),
+    targetValue = if (isButtonPressed && animScale > 0f) 4.dp else 0.dp,
+    animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
     label = "login_arrow_nudge"
   )
 
@@ -224,7 +203,7 @@ fun LoginScreen(
       size = squareSizeTopRight,
       baseRotation = 16f,
       entranceDelayMs = 40L,
-      ambientOffsetY = floatTopRight,
+      animScale = animScale,
       squareColor = eqColors.loginSquare,
       onBounce = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
       modifier = Modifier
@@ -237,7 +216,7 @@ fun LoginScreen(
       size = squareSizeMidLeft,
       baseRotation = -14f,
       entranceDelayMs = 130L,
-      ambientOffsetY = floatMidLeft,
+      animScale = animScale,
       squareColor = eqColors.loginSquare,
       onBounce = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
       modifier = Modifier
@@ -250,7 +229,7 @@ fun LoginScreen(
       size = squareSizeLowerRight,
       baseRotation = -11f,
       entranceDelayMs = 220L,
-      ambientOffsetY = floatLowerRight,
+      animScale = animScale,
       squareColor = eqColors.loginSquare,
       onBounce = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
       modifier = Modifier
@@ -268,34 +247,59 @@ fun LoginScreen(
         .padding(horizontal = 28.dp, vertical = 20.dp),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
-      // Nombre de la app arriba a la izquierda en Serif negra
-      Box(
+      // Nombre de la app arriba a la izquierda + botón atrás opcional
+      Row(
         modifier = Modifier
           .fillMaxWidth()
-          .widthIn(max = 520.dp)
+          .widthIn(max = 520.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
       ) {
         androidx.compose.animation.AnimatedVisibility(
           visible = showHeader,
-          enter = fadeIn(tween(340)) + slideInVertically(
-            animationSpec = spring(
-              dampingRatio = Spring.DampingRatioMediumBouncy,
-              stiffness = Spring.StiffnessMediumLow
-            ),
+          enter = fadeIn(equilibrioTween(340, animScale)) + slideInVertically(
+            animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
             initialOffsetY = { -it / 2 }
-          ),
-          modifier = Modifier.align(Alignment.TopStart)
-        ) {
-          Text(
-            text = "Equilibrio",
-            fontFamily = EditorialSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 32.sp,
-            letterSpacing = (-0.4).sp,
-            color = eqColors.loginInk,
-            modifier = Modifier
-              .padding(top = 6.dp)
-              .testTag("login_brand_title")
           )
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+              Surface(
+                onClick = {
+                  if (!combinedLoading) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onBack()
+                  }
+                },
+                shape = CircleShape,
+                color = eqColors.surfaceCard,
+                modifier = Modifier
+                  .padding(end = 12.dp)
+                  .size(48.dp)
+                  .testTag("btn_login_back")
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Volver",
+                    tint = eqColors.loginInk,
+                    modifier = Modifier.size(20.dp)
+                  )
+                }
+              }
+            }
+            Text(
+              text = "Equilibrio",
+              fontFamily = EditorialSerif,
+              fontWeight = FontWeight.Bold,
+              fontSize = 32.sp,
+              letterSpacing = (-0.4).sp,
+              color = eqColors.loginInk,
+              modifier = Modifier
+                .padding(top = 6.dp)
+                .testTag("login_brand_title")
+            )
+          }
         }
       }
 
@@ -311,24 +315,18 @@ fun LoginScreen(
       ) {
         AnimatedVisibility(
           visible = showSlogan,
-          enter = fadeIn(tween(380)) +
+          enter = fadeIn(equilibrioTween(380, animScale)) +
             scaleIn(
               initialScale = 0.90f,
-              animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-              )
+              animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
             ) +
             slideInVertically(
-              animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-              ),
+              animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
               initialOffsetY = { it / 3 }
             )
         ) {
           Text(
-            text = "Tu propio\nritmo de equilibrio",
+            text = if (onBack != null) "Guarda tu progreso\nen la nube" else "Tu día,\nen equilibrio",
             fontFamily = EditorialSerif,
             fontWeight = FontWeight.Bold,
             fontSize = 32.sp,
@@ -346,19 +344,13 @@ fun LoginScreen(
 
         AnimatedVisibility(
           visible = showButton,
-          enter = fadeIn(tween(340)) +
+          enter = fadeIn(equilibrioTween(340, animScale)) +
             scaleIn(
               initialScale = 0.88f,
-              animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-              )
+              animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
             ) +
             slideInVertically(
-              animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-              ),
+              animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
               initialOffsetY = { it / 2 }
             )
         ) {
@@ -387,7 +379,7 @@ fun LoginScreen(
                 .fillMaxWidth()
                 .height(56.dp)
                 .minimumInteractiveComponentSize()
-                .bouncyScale(buttonInteraction, scaleDown = 0.94f)
+                .bouncyScale(buttonInteraction, scaleDown = 0.96f)
                 .testTag("login_google_button")
             ) {
               Row(
@@ -457,7 +449,7 @@ fun LoginScreen(
                 .fillMaxWidth()
                 .height(54.dp)
                 .minimumInteractiveComponentSize()
-                .bouncyScale(emailButtonInteraction, scaleDown = 0.94f)
+                .bouncyScale(emailButtonInteraction, scaleDown = 0.96f)
                 .testTag("login_email_button")
             ) {
               Icon(
@@ -475,6 +467,29 @@ fun LoginScreen(
                 ),
                 color = eqColors.loginInk
               )
+            }
+
+            if (onSkip != null) {
+              Spacer(modifier = Modifier.height(6.dp))
+              TextButton(
+                onClick = {
+                  if (!combinedLoading) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSkip()
+                  }
+                },
+                enabled = !combinedLoading,
+                modifier = Modifier
+                  .align(Alignment.CenterHorizontally)
+                  .minimumInteractiveComponentSize()
+                  .testTag("btn_login_skip")
+              ) {
+                Text(
+                  text = "Seguir sin cuenta",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                  color = eqColors.loginMuted
+                )
+              }
             }
 
             AnimatedVisibility(visible = isExternalLoading) {
@@ -507,11 +522,8 @@ fun LoginScreen(
 
         AnimatedVisibility(
           visible = showLegal,
-          enter = fadeIn(tween(400)) + slideInVertically(
-            animationSpec = spring(
-              dampingRatio = Spring.DampingRatioNoBouncy,
-              stiffness = Spring.StiffnessLow
-            ),
+          enter = fadeIn(equilibrioTween(400, animScale)) + slideInVertically(
+            animationSpec = equilibrioSpring(animScale, dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
             initialOffsetY = { it / 2 }
           )
         ) {
@@ -552,55 +564,53 @@ private fun FloatingEditorialSquare(
   size: Dp,
   baseRotation: Float,
   entranceDelayMs: Long,
-  ambientOffsetY: Float,
+  animScale: Float,
   squareColor: androidx.compose.ui.graphics.Color,
   onBounce: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val scope = rememberCoroutineScope()
-  val entranceScale = remember { Animatable(0.72f) }
-  val entranceAlpha = remember { Animatable(0f) }
+  val entranceScale = remember { Animatable(if (animScale <= 0f) 1f else 0.72f) }
+  val entranceAlpha = remember { Animatable(if (animScale <= 0f) 1f else 0f) }
   val tapRotationPulse = remember { Animatable(0f) }
   val tapScalePulse = remember { Animatable(1f) }
   val interactionSource = rememberBounceInteractionSource()
 
-  LaunchedEffect(Unit) {
-    delay(entranceDelayMs)
-    launch {
-      entranceAlpha.animateTo(1f, animationSpec = tween(durationMillis = 420))
-    }
-    entranceScale.animateTo(
-      targetValue = 1f,
-      animationSpec = spring(
-        dampingRatio = 0.56f,
-        stiffness = Spring.StiffnessLow
+  LaunchedEffect(animScale) {
+    if (animScale <= 0f) {
+      entranceScale.snapTo(1f)
+      entranceAlpha.snapTo(1f)
+    } else {
+      delay((entranceDelayMs * animScale).toLong().coerceAtLeast(1L))
+      launch {
+        entranceAlpha.animateTo(1f, animationSpec = equilibrioTween(420, animScale))
+      }
+      entranceScale.animateTo(
+        targetValue = 1f,
+        animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
       )
-    )
+    }
   }
 
   Surface(
     onClick = {
       onBounce()
-      scope.launch {
-        launch {
-          tapScalePulse.snapTo(0.92f)
-          tapScalePulse.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-              dampingRatio = Spring.DampingRatioHighBouncy,
-              stiffness = Spring.StiffnessMediumLow
+      if (animScale > 0f) {
+        scope.launch {
+          launch {
+            tapScalePulse.snapTo(0.92f)
+            tapScalePulse.animateTo(
+              targetValue = 1f,
+              animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
             )
-          )
-        }
-        launch {
-          tapRotationPulse.snapTo(if (baseRotation >= 0f) 7f else -7f)
-          tapRotationPulse.animateTo(
-            targetValue = 0f,
-            animationSpec = spring(
-              dampingRatio = Spring.DampingRatioHighBouncy,
-              stiffness = Spring.StiffnessMediumLow
+          }
+          launch {
+            tapRotationPulse.snapTo(if (baseRotation >= 0f) 7f else -7f)
+            tapRotationPulse.animateTo(
+              targetValue = 0f,
+              animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f)
             )
-          )
+          }
         }
       }
     },
@@ -609,14 +619,13 @@ private fun FloatingEditorialSquare(
     color = squareColor,
     modifier = modifier
       .size(size)
-      .bouncyScale(interactionSource, scaleDown = 0.95f)
+      .bouncyScale(interactionSource, scaleDown = 0.96f)
       .graphicsLayer {
         val totalScale = entranceScale.value * tapScalePulse.value
         scaleX = totalScale
         scaleY = totalScale
         alpha = entranceAlpha.value
-        rotationZ = baseRotation + tapRotationPulse.value + (ambientOffsetY * 0.25f)
-        translationY = ambientOffsetY * density
+        rotationZ = baseRotation + tapRotationPulse.value
       }
   ) {}
 }

@@ -65,8 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -95,10 +93,10 @@ fun MissionDetailModal(
   onMarkCompleted: () -> Unit,
   onUnmarkCompleted: () -> Unit,
   onSaveReflection: (HelpfulnessRating?, String) -> Unit,
-  onSaveForLater: () -> Unit
+  onSaveForLater: () -> Unit,
+  onSwitchToTwoMinute: (() -> Unit)? = null
 ) {
   val eqColors = MaterialTheme.equilibrioColors
-  val haptic = LocalHapticFeedback.current
   val accentColor = eqColors.dimensionColor(mission.dimensionIndex)
 
   var isCompletedNow by remember(mission.id, mission.isCompleted) { mutableStateOf(mission.isCompleted) }
@@ -206,7 +204,7 @@ fun MissionDetailModal(
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(eqColors.iconChipBg)
-                .bouncyScale(closeInteraction, scaleDown = 0.90f)
+                .bouncyScale(closeInteraction, scaleDown = 0.96f)
             ) {
               Icon(
                 imageVector = Icons.Default.Close,
@@ -579,7 +577,6 @@ fun MissionDetailModal(
                 onClick = {
                   if (isActionInFlight) return@Button
                   isActionInFlight = true
-                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   isCompletedNow = true
                   onMarkCompleted()
                 },
@@ -647,6 +644,35 @@ fun MissionDetailModal(
                   text = if (mission.isSavedForLater) "Quitar de guardadas" else "Guardar para otro momento",
                   style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                 )
+              }
+
+              if (!isOffDayHabit && onSwitchToTwoMinute != null) {
+                TextButton(
+                  onClick = {
+                    if (!isActionInFlight) {
+                      isActionInFlight = true
+                      onSwitchToTwoMinute()
+                    }
+                  },
+                  enabled = !isActionInFlight,
+                  modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_two_minute_mission_detail")
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Timer,
+                    contentDescription = null,
+                    tint = eqColors.accentText,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = "¿Sin energía? Cambiar a Solo 2 min",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = eqColors.accentText
+                  )
+                }
               }
             } else {
               Button(
@@ -736,7 +762,7 @@ private fun HelpfulnessOptionChip(
     modifier = modifier
       .minimumInteractiveComponentSize()
       .height(48.dp)
-      .bouncyScale(interaction, scaleDown = 0.93f)
+      .bouncyScale(interaction, scaleDown = 0.96f)
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 6.dp),

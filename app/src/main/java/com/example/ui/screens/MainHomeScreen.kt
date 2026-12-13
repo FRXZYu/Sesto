@@ -100,11 +100,15 @@ import com.example.data.ProfilePhotoStorage
 import com.example.data.StreakFreezeResult
 import com.example.data.db.MissionEntity
 import com.example.domain.CompletionRecord
+import com.example.domain.DailyMessageContent
+import com.example.domain.DailyMessageEngine
+import com.example.domain.DailyMessageKind
 import com.example.domain.HabitScheduleEvaluator
 import com.example.domain.HexagonCalculator
 import com.example.domain.WeeklyChallengeProvider
 import com.example.model.AssessmentReport
 import com.example.model.BalanceMission
+import com.example.model.CosmeticCatalog
 import com.example.model.DimensionsProvider
 import com.example.model.GamificationStats
 import com.example.model.MissionRewardResult
@@ -112,6 +116,8 @@ import com.example.model.MissionsProvider
 import com.example.model.UserProfile
 import com.example.notifications.NotificationScheduler
 import com.example.ui.HomeTab
+import com.example.ui.components.DimensionConfettiBurst
+import com.example.ui.components.DimensionConfettiTrigger
 import com.example.ui.components.LevelUpCelebrationOverlay
 import com.example.ui.components.bouncyScale
 import com.example.ui.components.equilibrioSpring
@@ -132,6 +138,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class UndoableCompletion(
+  val mission: BalanceMission,
+  val date: String,
+  val timestamp: Long
+)
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun MainHomeScreen(
@@ -145,6 +157,7 @@ fun MainHomeScreen(
   onUpdateProfileIdentity: (String, String, String) -> Unit = { _, _, _ -> },
   onUpdateProfilePhoto: (String?) -> Unit = {},
   onSyncNow: (onComplete: (Boolean, String) -> Unit) -> Unit = { cb -> cb(true, "Sincronizado") },
+  onConnectCloud: (openEmailDirectly: Boolean) -> Unit = {},
   onSignOut: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
@@ -199,12 +212,59 @@ fun MainHomeScreen(
   val appPrefs by balanceRepository.appPreferences.collectAsStateWithLifecycle(
     initialValue = balanceRepository.readAppPreferences()
   )
+  val unlockedCosmeticIds by balanceRepository.unlockedCosmeticIds.collectAsStateWithLifecycle(
+    initialValue = emptySet()
+  )
 
   var freezeFeedbackMessage by remember { mutableStateOf<String?>(null) }
   var transientToastMessage by remember { mutableStateOf<String?>(null) }
   var inFlightMissionIds by remember { mutableStateOf(emptySet<String>()) }
   var inFlightSwapSlots by remember { mutableStateOf(emptySet<Int>()) }
   var isFreezingStreak by remember { mutableStateOf(false) }
+
+  var dismissedDailyMessageKey by remember { mutableStateOf<String?>(null) }
+  var initialDailyMessageResolved by remember { mutableStateOf(false) }
+  var activeDailyMessage by remember { mutableStateOf<DailyMessageContent?>(null) }
+
+  LaunchedEffect(currentDayKey, todayCompletions, syncedProfile.name, syncedProfile.activeStreakDays) {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val lastMorning = balanceRepository.assessmentRepository.getLastMorningMessageDate()
+    val lastEvening = balanceRepository.assessmentRepository.getLastEveningMessageDate()
+    if (!initialDailyMessageResolved) {
+      val candidate = DailyMessageEngine.resolveMessageForOpen(
+        userName = syncedProfile.name,
+        hourOfDay = hour,
+        todayKey = currentDayKey,
+        lastMorningDate = lastMorning,
+        lastEveningDate = lastEvening,
+        todayCompletions = todayCompletions,
+        activeStreakDays = syncedProfile.activeStreakDays
+      )
+      initialDailyMessageResolved = true
+      if (candidate != null) {
+        activeDailyMessage = candidate
+        withContext(Dispatchers.IO) {
+          balanceRepository.assessmentRepository.markDailyMessageSeen(candidate.kind, candidate.dateKey)
+        }
+      }
+    } else if (activeDailyMessage?.kind == DailyMessageKind.EVENING_RECAP) {
+      val refreshed = DailyMessageEngine.resolveMessageForOpen(
+        userName = syncedProfile.name,
+        hourOfDay = hour,
+        todayKey = currentDayKey,
+        lastMorningDate = "",
+        lastEveningDate = "",
+        todayCompletions = todayCompletions,
+        activeStreakDays = syncedProfile.activeStreakDays
+      )
+      if (refreshed != null && dismissedDailyMessageKey != "${refreshed.dateKey}_${refreshed.kind}") {
+        activeDailyMessage = refreshed
+      }
+    }
+  }
+  val visibleDailyMessage = activeDailyMessage?.takeIf {
+    dismissedDailyMessageKey != "${it.dateKey}_${it.kind}"
+  }
 
   LaunchedEffect(transientToastMessage) {
     if (transientToastMessage != null) {
@@ -232,11 +292,24 @@ fun MainHomeScreen(
   var activeDetailMissionId by remember { mutableStateOf<String?>(null) }
   var editingReflectionRecord by remember { mutableStateOf<CompletionRecord?>(null) }
   var levelUpCelebration by remember { mutableStateOf<MissionRewardResult?>(null) }
+  var confettiTrigger by remember { mutableStateOf<DimensionConfettiTrigger?>(null) }
+  var undoableCompletion by remember { mutableStateOf<UndoableCompletion?>(null) }
+
+  LaunchedEffect(undoableCompletion) {
+    if (undoableCompletion != null) {
+      delay(4500L)
+      undoableCompletion = null
+    }
+  }
+
+  val eqColors = MaterialTheme.equilibrioColors
 
   fun executeMissionCompletion(mission: BalanceMission) {
     if (mission.id.isBlank() || mission.id in inFlightMissionIds) return
     inFlightMissionIds = inFlightMissionIds + mission.id
-    // Háptico reservado exclusivamente para el CTA principal de completar
+    val completionDate = balanceRepository.dayKey.today()
+    val dimColor = eqColors.dimensionColor(mission.dimensionIndex)
+    // Háptico único y sin toast; confeti del color de la dimensión + deshacer
     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     scope.launch {
       try {
@@ -250,6 +323,13 @@ fun MainHomeScreen(
             )
           }.getOrNull()
         }
+        val ts = System.currentTimeMillis()
+        confettiTrigger = DimensionConfettiTrigger(id = ts, dimensionColor = dimColor)
+        undoableCompletion = UndoableCompletion(
+          mission = mission,
+          date = completionDate,
+          timestamp = ts
+        )
         if (result?.leveledUp == true) {
           levelUpCelebration = result
         }
@@ -390,6 +470,15 @@ fun MainHomeScreen(
     if (missionId == weeklyChallenge.id) return weeklyChallenge
     return allMissions.find { it.id == missionId }
       ?: WeeklyChallengeProvider.findById(missionId)
+      ?: MissionsProvider.findTwoMinuteMissionById(missionId)?.let { twoMin ->
+        val todayRecord = todayCompletionMap[twoMin.id]
+        twoMin.copy(
+          isCompleted = todayCompletedIds.contains(twoMin.id),
+          isSavedForLater = savedMissionIds.contains(twoMin.id),
+          helpfulRating = todayRecord?.helpfulness,
+          reflectionNote = todayRecord?.reflectionNote ?: ""
+        )
+      }
   }
 
   val currentDetailMission = remember(activeDetailMissionId, editingReflectionRecord, allMissions, weeklyChallenge) {
@@ -439,7 +528,6 @@ fun MainHomeScreen(
     }
   }
 
-  val eqColors = MaterialTheme.equilibrioColors
   val fabPillInteraction = rememberBounceInteractionSource()
 
   val gamificationStats = remember(
@@ -569,6 +657,29 @@ fun MainHomeScreen(
                 }
               },
               acceptedWeeklyChallenge = acceptedWeeklyChallenge,
+              equippedFrameId = appPrefs.equippedFrameId,
+              dailyMessage = visibleDailyMessage,
+              onDismissDailyMessage = {
+                visibleDailyMessage?.let { msg ->
+                  dismissedDailyMessageKey = "${msg.dateKey}_${msg.kind}"
+                }
+              },
+              onSubstituteTwoMinute = { slotIndex, dimensionIndex ->
+                if (slotIndex >= 0 && slotIndex !in inFlightSwapSlots) {
+                  inFlightSwapSlots = inFlightSwapSlots + slotIndex
+                  scope.launch {
+                    try {
+                      withContext(Dispatchers.IO) {
+                        runCatching {
+                          balanceRepository.substituteWithTwoMinuteMission(slotIndex, dimensionIndex)
+                        }
+                      }
+                    } finally {
+                      inFlightSwapSlots = inFlightSwapSlots - slotIndex
+                    }
+                  }
+                }
+              },
               isProfilePanelOpen = showSettingsScreen,
               sharedTransitionScope = sharedTransitionScope
             )
@@ -696,7 +807,7 @@ fun MainHomeScreen(
           color = eqColors.ctaPill,
           modifier = Modifier
             .padding(bottom = 12.dp)
-            .bouncyScale(fabPillInteraction, scaleDown = 0.92f)
+            .bouncyScale(fabPillInteraction, scaleDown = 0.96f)
             .testTag("fab_mission_pill")
         ) {
           Row(
@@ -725,7 +836,7 @@ fun MainHomeScreen(
       val fabInteractionSource = remember { MutableInteractionSource() }
       val isFabPressed by fabInteractionSource.collectIsPressedAsState()
       val fabScale by animateFloatAsState(
-        targetValue = if (isFabPressed && animScale > 0f) 0.90f else 1f,
+        targetValue = if (isFabPressed && animScale > 0f) 0.96f else 1f,
         animationSpec = equilibrioSpring(animScale, dampingRatio = 0.75f, stiffness = 400f),
         label = "fab_bounce"
       )
@@ -808,6 +919,24 @@ fun MainHomeScreen(
           transientToastMessage = message
         },
         onSyncNow = onSyncNow,
+        unlockedCosmeticIds = unlockedCosmeticIds,
+        isFrozenToday = isFrozenToday,
+        isFreezingStreak = isFreezingStreak,
+        onPurchaseOrEquipCosmetic = { itemId ->
+          scope.launch {
+            val res = withContext(Dispatchers.IO) {
+              runCatching { balanceRepository.purchaseOrEquipCosmetic(itemId) }.getOrNull()
+            }
+            if (res != null) {
+              transientToastMessage = res.message
+            }
+          }
+        },
+        onFreezeStreak = handleFreezeStreak,
+        onConnectCloud = { openEmail ->
+          showSettingsScreen = false
+          onConnectCloud(openEmail)
+        },
         onSignOut = onSignOut,
         sharedTransitionScope = sharedTransitionScope,
         settingsAnimatedVisibilityScope = this@AnimatedVisibility
@@ -836,6 +965,93 @@ fun MainHomeScreen(
           color = eqColors.onHeroSurface,
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
         )
+      }
+    }
+
+    // Confeti no bloqueante del color de la dimensión al completar una misión
+    DimensionConfettiBurst(
+      trigger = confettiTrigger,
+      onFinished = { confettiTrigger = null }
+    )
+
+    // Píldora discreta de Deshacer encima de la barra inferior (sin toast)
+    AnimatedVisibility(
+      visible = undoableCompletion != null && !showSettingsScreen,
+      enter = fadeIn(equilibrioTween(180, animScale)) + slideInVertically(equilibrioSpring(animScale, 0.75f, 400f)) { it / 2 },
+      exit = fadeOut(equilibrioTween(140, animScale)) + slideOutVertically(equilibrioTween(140, animScale)) { it / 2 },
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .navigationBarsPadding()
+        .padding(bottom = 86.dp, start = 20.dp, end = 20.dp)
+    ) {
+      val undo = undoableCompletion
+      if (undo != null) {
+        val undoDimColor = eqColors.dimensionColor(undo.mission.dimensionIndex)
+        val undoInteraction = rememberBounceInteractionSource()
+        Surface(
+          shape = RoundedCornerShape(24.dp),
+          color = eqColors.heroSurface,
+          border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+          modifier = Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .testTag("undo_completion_banner")
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.weight(1f)
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(8.dp)
+                  .clip(CircleShape)
+                  .background(undoDimColor)
+              )
+              Spacer(modifier = Modifier.width(10.dp))
+              Text(
+                text = undo.mission.title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = eqColors.onHeroSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Surface(
+              onClick = {
+                undoableCompletion = null
+                scope.launch {
+                  withContext(Dispatchers.IO) {
+                    runCatching {
+                      balanceRepository.deleteCompletion(undo.mission.id, date = undo.date)
+                    }
+                  }
+                }
+              },
+              interactionSource = undoInteraction,
+              shape = RoundedCornerShape(50),
+              color = eqColors.ctaPill,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .bouncyScale(undoInteraction, scaleDown = 0.96f)
+                .testTag("btn_undo_completion")
+            ) {
+              Text(
+                text = "Deshacer",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = eqColors.onCtaPill,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+              )
+            }
+          }
+        }
       }
     }
 
@@ -973,6 +1189,35 @@ fun MainHomeScreen(
             runCatching { balanceRepository.toggleSaveMissionForLater(missionId) }
           }
         }
+      },
+      onSwitchToTwoMinute = run {
+        val matchingSlot = if (editingReflectionRecord == null &&
+          !currentDetailMission.isCompleted &&
+          !currentDetailMission.isHabit &&
+          !currentDetailMission.isWeeklyChallenge &&
+          !MissionsProvider.isTwoMinuteMissionId(currentDetailMission.id) &&
+          currentDetailMission.durationMinutes > 2
+        ) {
+          dailyPlanEntries.firstOrNull { it.missionId == currentDetailMission.id }
+        } else {
+          null
+        }
+        if (matchingSlot != null) {
+          {
+            val dimIdx = currentDetailMission.dimensionIndex.coerceIn(0, 5)
+            val twoMinId = MissionsProvider.twoMinuteMissionFor(dimIdx).id
+            scope.launch {
+              withContext(Dispatchers.IO) {
+                runCatching {
+                  balanceRepository.substituteWithTwoMinuteMission(matchingSlot.slotIndex, dimIdx)
+                }
+              }
+              activeDetailMissionId = twoMinId
+            }
+          }
+        } else {
+          null
+        }
       }
     )
   }
@@ -1034,7 +1279,7 @@ fun MainHomeScreen(
             contentColor = eqColors.onCtaPill
           ),
           modifier = Modifier
-            .bouncyScale(confirmHabitInteraction, scaleDown = 0.92f)
+            .bouncyScale(confirmHabitInteraction, scaleDown = 0.96f)
             .testTag("btn_confirm_habit_yes")
         ) {
           Text("Confirmar", fontWeight = FontWeight.Bold)
@@ -1045,7 +1290,7 @@ fun MainHomeScreen(
           onClick = { pendingHabitToConfirm = null },
           interactionSource = cancelHabitInteraction,
           modifier = Modifier
-            .bouncyScale(cancelHabitInteraction)
+            .bouncyScale(cancelHabitInteraction, scaleDown = 0.96f)
             .testTag("btn_confirm_habit_no")
         ) {
           Text("Cancelar", color = eqColors.textSecondary)
@@ -1062,6 +1307,7 @@ internal fun UserAvatarButton(
   name: String,
   onClick: () -> Unit,
   sizeDp: Int = 38,
+  equippedFrameId: String = CosmeticCatalog.DEFAULT_FRAME_ID,
   testTag: String = "btn_open_settings",
   modifier: Modifier = Modifier
 ) {
@@ -1073,16 +1319,21 @@ internal fun UserAvatarButton(
     ProfilePhotoStorage.resolveHighResPhotoUrl(photoUri)
   }
   var imageLoadFailed by remember(resolvedPhotoUri) { mutableStateOf(false) }
+  val borderStroke = when (equippedFrameId) {
+    CosmeticCatalog.FRAME_ARO_OCRE -> BorderStroke(2.2.dp, eqColors.dimRelaciones)
+    CosmeticCatalog.FRAME_SALVIA_BOTANICA -> BorderStroke(2.2.dp, eqColors.dimAutoestima)
+    else -> BorderStroke(0.8.dp, eqColors.hairlineBorder)
+  }
 
   Surface(
     onClick = onClick,
     interactionSource = interaction,
     shape = CircleShape,
     color = eqColors.surfaceCard,
-    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+    border = borderStroke,
     modifier = modifier
       .size(sizeDp.dp)
-      .bouncyScale(interaction, scaleDown = 0.92f)
+      .bouncyScale(interaction, scaleDown = 0.96f)
       .testTag(testTag)
   ) {
     Box(contentAlignment = Alignment.Center) {
@@ -1146,13 +1397,13 @@ private fun EquilibrioFloatingNavBar(
     )
   }
 
-  // Una sola animación para la píldora activa: se desplaza y hace morph horizontal con spring
+  // Una sola animación para la píldora activa: se desplaza y hace morph horizontal con spring(0.75, 400)
   val animatedPillIndexState = animateFloatAsState(
     targetValue = currentTab.coerceIn(0, NAV_DESTINATIONS.lastIndex).toFloat(),
     animationSpec = equilibrioSpring(
       animatorScale = animatorScale,
-      dampingRatio = 0.72f,
-      stiffness = 360f
+      dampingRatio = 0.75f,
+      stiffness = 400f
     ),
     label = "nav_active_pill"
   )
@@ -1230,13 +1481,13 @@ private fun NavBottomItem(
   val contentColor = if (isSelected) eqColors.onHeroSurface else eqColors.textSecondary
   val iconRestOffsetPx = with(LocalDensity.current) { 6.dp.toPx() }
 
-  // Una sola animación para el icono: overshoot suave (dampingRatio 0.6, stiffness 350)
+  // Una sola animación para el icono: spring(0.75, 400)
   val iconScaleState = animateFloatAsState(
     targetValue = if (isSelected) 1.08f else 0.96f,
     animationSpec = equilibrioSpring(
       animatorScale = animatorScale,
-      dampingRatio = 0.6f,
-      stiffness = 350f
+      dampingRatio = 0.75f,
+      stiffness = 400f
     ),
     label = "nav_icon_scale_$label"
   )

@@ -597,4 +597,84 @@ object MissionsProvider {
       difficulty = difficultyLabel
     )
   }
+
+  const val TWO_MIN_PREFIX = "two_min_dim_"
+
+  fun isTwoMinuteMissionId(missionId: String?): Boolean =
+    missionId?.startsWith(TWO_MIN_PREFIX) == true
+
+  fun twoMinuteMissionFor(dimensionIndex: Int): BalanceMission {
+    val safeIndex = dimensionIndex.coerceIn(0, 5)
+    val dim = DimensionsProvider.dimensions.getOrNull(safeIndex) ?: DimensionsProvider.dimensions.first()
+    val (title, summary, description, steps, benefit) = when (dim.key) {
+      DimensionKey.DESCANSO -> listOf(
+        "Soltar pantallas 2 minutos",
+        "Cierra los ojos o mira lejos 2 minutos para descansar.",
+        "Cuando no queda energía, 2 minutos sin estímulos bastan para bajar el ritmo.",
+        listOf("Deja el móvil boca abajo.", "Respira lento 4 veces.", "Suelta hombros y mandíbula."),
+        "Microdescanso inmediato para días pesados."
+      )
+      DimensionKey.AUTOESTIMA -> listOf(
+        "Reconocer una cosa de hoy",
+        "Anota o piensa en 1 cosa que manejaste bien hoy.",
+        "En días difíciles, notar un pequeño logro evita exigirte de más.",
+        listOf("Elige 1 cosa concreta de hoy.", "Dite: 'Esto ya fue suficiente'.", "Respira hondo."),
+        "Cuida tu diálogo interno en 2 minutos."
+      )
+      DimensionKey.EJERCICIO -> listOf(
+        "Estirar cuerpo 2 minutos",
+        "Ponte de pie y mueve cuello, hombros y espalda.",
+        "Activar suavemente el cuerpo quita tensión acumulada sin cansarte.",
+        listOf("Levántate despacio.", "Gira hombros hacia atrás 6 veces.", "Estira brazos arriba."),
+        "Movimiento mínimo viable para cualquier día."
+      )
+      DimensionKey.RELACIONES -> listOf(
+        "Enviar un mensaje breve",
+        "Manda un '¿cómo vas?' a alguien que aprecias.",
+        "Mantener el vínculo vivo toma menos de 2 minutos y acerca sin presiones.",
+        listOf("Elige una persona cercana.", "Escribe una línea corta y sincera.", "Envíala sin prisa."),
+        "Cercanía rápida en días ocupados."
+      )
+      DimensionKey.HOBBIES -> listOf(
+        "2 minutos de tu pasatiempo",
+        "Escucha media canción o lee una página por gusto.",
+        "No necesitas una hora libre para conectar con algo que disfrutas.",
+        listOf("Elige tu libro, música o libreta.", "Dedícale solo 2 minutos.", "Disfrútalo sin apuro."),
+        "Mantiene vivo tu espacio personal."
+      )
+      DimensionKey.EXCELENCIA -> listOf(
+        "Despejar 2 minutos tu lugar",
+        "Retira 3 cosas sueltas de tu escritorio o mochila.",
+        "Ordenar lo mínimo reduce el ruido visual y deja listo el siguiente paso.",
+        listOf("Elige 3 objetos fuera de lugar.", "Guárdalos ahora.", "Respira al ver más espacio."),
+        "Orden mínimo sin agobio."
+      )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    return BalanceMission(
+      id = "$TWO_MIN_PREFIX$safeIndex",
+      dimensionIndex = safeIndex,
+      dimensionTitle = dim.title,
+      title = title as String,
+      summary = summary as String,
+      description = description as String,
+      steps = steps as List<String>,
+      benefit = benefit as String,
+      durationLabel = "2 min",
+      durationMinutes = 2,
+      isPriorityFocus = false,
+      baseExpReward = 15,
+      isWeaknessFocus = false,
+      hasMultiplier = false,
+      expReward = 15,
+      difficulty = "Fácil"
+    )
+  }
+
+  fun findTwoMinuteMissionById(missionId: String?): BalanceMission? {
+    if (missionId == null || !isTwoMinuteMissionId(missionId)) return null
+    val idx = missionId.removePrefix(TWO_MIN_PREFIX).toIntOrNull()?.takeIf { it in 0..5 } ?: return null
+    return twoMinuteMissionFor(idx)
+  }
 }
