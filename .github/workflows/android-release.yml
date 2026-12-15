@@ -43,7 +43,13 @@ jobs:
           sed -i "/foojay-resolver-convention/d" settings.gradle.kts
           sed -i -E "s/versionCode = [0-9]+/versionCode = ${{ steps.ver.outputs.code }}/" app/build.gradle.kts
           sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"${{ steps.ver.outputs.name }}\"/" app/build.gradle.kts
-          ./gradlew assembleDebug --no-daemon
+          success=0
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon; then success=1; break; fi
+            echo "Intento $attempt falló; reintentando en 15s..."
+            sleep 15
+          done
+          if [ "$success" -ne 1 ]; then echo "El build falló tras 3 intentos"; exit 1; fi
 
       - name: Prepare release assets
         env:
