@@ -107,7 +107,6 @@ fun LoginScreen(
   onOpenEmailSignIn: () -> Unit = {},
   onRequiresPasswordLink: (email: String, credential: AuthCredential) -> Unit = { _, _ -> },
   onBack: (() -> Unit)? = null,
-  onSkip: (() -> Unit)? = null,
   isExternalLoading: Boolean = false,
   externalError: String? = null,
   modifier: Modifier = Modifier
@@ -467,29 +466,6 @@ fun LoginScreen(
                 ),
                 color = eqColors.loginInk
               )
-            }
-
-            if (onSkip != null) {
-              Spacer(modifier = Modifier.height(6.dp))
-              TextButton(
-                onClick = {
-                  if (!combinedLoading) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSkip()
-                  }
-                },
-                enabled = !combinedLoading,
-                modifier = Modifier
-                  .align(Alignment.CenterHorizontally)
-                  .minimumInteractiveComponentSize()
-                  .testTag("btn_login_skip")
-              ) {
-                Text(
-                  text = "Seguir sin cuenta",
-                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                  color = eqColors.loginMuted
-                )
-              }
             }
 
             AnimatedVisibility(visible = isExternalLoading) {

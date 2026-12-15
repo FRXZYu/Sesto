@@ -93,7 +93,7 @@ fun ReflectionDiaryEntryCard(
       .bouncyScale(interaction, scaleDown = 0.96f)
       .testTag("reflection_entry_${record.id}")
   ) {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column(modifier = Modifier.padding(14.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -128,7 +128,7 @@ fun ReflectionDiaryEntryCard(
             color = color.copy(alpha = 0.14f)
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
               Icon(
@@ -158,13 +158,28 @@ fun ReflectionDiaryEntryCard(
         overflow = TextOverflow.Ellipsis
       )
 
-      Spacer(modifier = Modifier.height(4.dp))
+      Spacer(modifier = Modifier.height(3.dp))
 
-      Text(
-        text = record.reflectionNote.ifBlank { "Toca para añadir una nota breve sobre cómo te sentiste" },
-        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-        color = if (record.reflectionNote.isNotBlank()) eqColors.textSecondary else eqColors.textTertiary
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom
+      ) {
+        Text(
+          text = record.reflectionNote.ifBlank { "Toca para añadir una nota breve" },
+          style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+          color = if (record.reflectionNote.isNotBlank()) eqColors.textSecondary else eqColors.textTertiary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = "Ver más",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = eqColors.accentText
+        )
+      }
     }
   }
 }

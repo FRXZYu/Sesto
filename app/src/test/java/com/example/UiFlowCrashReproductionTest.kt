@@ -71,7 +71,8 @@ class UiFlowCrashReproductionTest {
   private fun setHomeContent(
     onGoalSaved: (String, String) -> Unit = { _, _ -> },
     onIdentitySaved: (String, String, String) -> Unit = { _, _, _ -> },
-    onSignOut: (() -> Unit)? = null
+    onSignOut: (() -> Unit)? = null,
+    dismissDailyPopup: Boolean = true
   ) {
     composeRule.setContent {
       MyApplicationTheme(darkTheme = true) {
@@ -87,6 +88,12 @@ class UiFlowCrashReproductionTest {
       }
     }
     composeRule.waitForIdle()
+    if (dismissDailyPopup &&
+      composeRule.onAllNodesWithTag("btn_dismiss_daily_message").fetchSemanticsNodes().isNotEmpty()
+    ) {
+      composeRule.onNodeWithTag("btn_dismiss_daily_message").performClick()
+      composeRule.waitForIdle()
+    }
   }
 
   @Test
@@ -544,5 +551,21 @@ class UiFlowCrashReproductionTest {
       "Avatar top shifted after return: before=${avatarBoundsBefore.top} after=${avatarBoundsAfter.top}",
       abs((avatarBoundsAfter.top - avatarBoundsBefore.top).value) < 1f
     )
+  }
+
+  @Test
+  fun daily_message_shows_as_centered_popup_and_keeps_calm_phrase_inline() {
+    setHomeContent(dismissDailyPopup = false)
+
+    composeRule.onNodeWithTag("daily_message_dialog").assertIsDisplayed()
+    assertTrue(composeRule.onAllNodesWithTag("daily_message_banner").fetchSemanticsNodes().isEmpty())
+
+    composeRule.onNodeWithTag("btn_dismiss_daily_message").performClick()
+    composeRule.waitForIdle()
+
+    assertTrue(composeRule.onAllNodesWithTag("daily_message_dialog").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("hoy_scroll_container").performTouchInput { swipeUp() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_hoy_next_phrase").assertIsDisplayed()
   }
 }

@@ -45,12 +45,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -125,6 +128,7 @@ import com.example.ui.components.equilibrioTween
 import com.example.ui.components.formatReadableReflectionDate
 import com.example.ui.components.rememberAnimatorDurationScale
 import com.example.ui.components.rememberBounceInteractionSource
+import com.example.ui.theme.FrauncesDisplay
 import com.example.ui.theme.equilibrioColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -180,6 +184,7 @@ fun MainHomeScreen(
   val animScale = rememberAnimatorDurationScale()
   val supportsNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
   val hazeState = rememberHazeState()
+  val dailyPopupHazeState = rememberHazeState()
 
   val liveProfile by balanceRepository.userProfileFlow.collectAsStateWithLifecycle(initialValue = userProfile)
   val syncedProfile = remember(liveProfile, userProfile) {
@@ -264,6 +269,17 @@ fun MainHomeScreen(
   }
   val visibleDailyMessage = activeDailyMessage?.takeIf {
     dismissedDailyMessageKey != "${it.dateKey}_${it.kind}"
+  }
+  var lastDisplayedDailyMessage by remember { mutableStateOf<DailyMessageContent?>(null) }
+  LaunchedEffect(visibleDailyMessage) {
+    if (visibleDailyMessage != null) {
+      lastDisplayedDailyMessage = visibleDailyMessage
+    }
+  }
+  val dismissDailyPopup: () -> Unit = {
+    (visibleDailyMessage ?: lastDisplayedDailyMessage)?.let { msg ->
+      dismissedDailyMessageKey = "${msg.dateKey}_${msg.kind}"
+    }
   }
 
   LaunchedEffect(transientToastMessage) {
@@ -354,10 +370,14 @@ fun MainHomeScreen(
   BackHandler(enabled = levelUpCelebration != null) {
     levelUpCelebration = null
   }
+  BackHandler(enabled = visibleDailyMessage != null && !showSettingsScreen && levelUpCelebration == null) {
+    dismissDailyPopup()
+  }
   BackHandler(
     enabled = currentTab != HomeTab.HOY.index &&
       !isFabExpanded &&
       levelUpCelebration == null &&
+      visibleDailyMessage == null &&
       !showSettingsScreen &&
       pendingHabitToConfirm == null &&
       !showCreateMissionDialog &&
@@ -367,7 +387,7 @@ fun MainHomeScreen(
   ) {
     setTab(HomeTab.HOY.index)
   }
-  BackHandler(enabled = isFabExpanded && levelUpCelebration == null && !showSettingsScreen) {
+  BackHandler(enabled = isFabExpanded && levelUpCelebration == null && visibleDailyMessage == null && !showSettingsScreen) {
     isFabExpanded = false
   }
 
@@ -557,6 +577,12 @@ fun MainHomeScreen(
         .fillMaxSize()
         .background(eqColors.canvasBackground)
     ) {
+    // 0. Contenedor raíz de Home (fuente Haze para el pop-up centrado de mensaje del día)
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(if (supportsNativeBlur) Modifier.hazeSource(state = dailyPopupHazeState) else Modifier)
+    ) {
     // 1. Contenido principal desplazable (registrado como hazeSource para blur real bajo nav pill)
     Box(
       modifier = Modifier
@@ -658,12 +684,6 @@ fun MainHomeScreen(
               },
               acceptedWeeklyChallenge = acceptedWeeklyChallenge,
               equippedFrameId = appPrefs.equippedFrameId,
-              dailyMessage = visibleDailyMessage,
-              onDismissDailyMessage = {
-                visibleDailyMessage?.let { msg ->
-                  dismissedDailyMessageKey = "${msg.dateKey}_${msg.kind}"
-                }
-              },
               onSubstituteTwoMinute = { slotIndex, dimensionIndex ->
                 if (slotIndex >= 0 && slotIndex !in inFlightSwapSlots) {
                   inFlightSwapSlots = inFlightSwapSlots + slotIndex
@@ -874,6 +894,7 @@ fun MainHomeScreen(
         )
       }
     }
+    }
 
     // 5. Panel de Perfil y Ajustes con transición compartida avatar <-> tarjeta
     AnimatedVisibility(
@@ -1049,6 +1070,201 @@ fun MainHomeScreen(
                 color = eqColors.onCtaPill,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
               )
+            }
+          }
+        }
+      }
+    }
+
+    AnimatedVisibility(
+      visible = visibleDailyMessage != null && !showSettingsScreen,
+      enter = fadeIn(equilibrioTween(220, animScale)),
+      exit = fadeOut(equilibrioTween(170, animScale)),
+      modifier = Modifier.fillMaxSize()
+    ) {
+      val popupMessage = visibleDailyMessage ?: lastDisplayedDailyMessage
+      if (popupMessage != null) {
+        val popupBlurStyle = remember(eqColors.canvasBackground, eqColors.scrim) {
+          HazeStyle(
+            backgroundColor = eqColors.canvasBackground.copy(alpha = 0.42f),
+            tint = HazeTint(eqColors.scrim.copy(alpha = 0.28f)),
+            blurRadius = 22.dp
+          )
+        }
+        val backdropInteraction = remember { MutableInteractionSource() }
+        val cardBlockerInteraction = remember { MutableInteractionSource() }
+        val closeInteraction = rememberBounceInteractionSource()
+        val ctaInteraction = rememberBounceInteractionSource()
+        val isEvening = popupMessage.kind == DailyMessageKind.EVENING_RECAP
+
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .then(
+              if (supportsNativeBlur) {
+                Modifier.hazeEffect(state = dailyPopupHazeState, style = popupBlurStyle)
+              } else {
+                Modifier.background(eqColors.scrim.copy(alpha = 0.56f))
+              }
+            )
+            .clickable(
+              interactionSource = backdropInteraction,
+              indication = null,
+              onClick = dismissDailyPopup
+            ),
+          contentAlignment = Alignment.Center
+        ) {
+          Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = eqColors.surfaceCard,
+            border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+              .animateEnterExit(
+                enter = scaleIn(
+                  initialScale = 0.90f,
+                  animationSpec = equilibrioSpring(animScale, dampingRatio = 0.72f, stiffness = 380f)
+                ) + fadeIn(equilibrioTween(200, animScale)),
+                exit = scaleOut(
+                  targetScale = 0.92f,
+                  animationSpec = equilibrioTween(160, animScale)
+                ) + fadeOut(equilibrioTween(150, animScale))
+              )
+              .padding(horizontal = 24.dp)
+              .widthIn(max = 390.dp)
+              .fillMaxWidth()
+              .clickable(
+                interactionSource = cardBlockerInteraction,
+                indication = null,
+                onClick = {}
+              )
+              .testTag("daily_message_dialog")
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                  modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (isEvening) eqColors.secondaryContainer else eqColors.surfaceVariant)
+                    .border(0.8.dp, eqColors.hairlineBorder, CircleShape),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = if (isEvening) Icons.Outlined.NightsStay else Icons.Outlined.WbSunny,
+                    contentDescription = null,
+                    tint = eqColors.accentText,
+                    modifier = Modifier.size(22.dp)
+                  )
+                }
+
+                Box(
+                  modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                      interactionSource = closeInteraction,
+                      indication = null,
+                      onClick = dismissDailyPopup
+                    )
+                    .bouncyScale(closeInteraction, scaleDown = 0.94f)
+                    .testTag("btn_close_daily_message"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cerrar mensaje del día",
+                    tint = eqColors.textTertiary,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(10.dp))
+
+              Text(
+                text = if (isEvening) "RESUMEN DEL DÍA" else "BUENOS DÍAS",
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 1.4.sp
+                ),
+                color = eqColors.accentText
+              )
+
+              Spacer(modifier = Modifier.height(8.dp))
+
+              Text(
+                text = popupMessage.title,
+                style = MaterialTheme.typography.displayLarge.copy(
+                  fontFamily = FrauncesDisplay,
+                  fontSize = 28.sp,
+                  lineHeight = 33.sp,
+                  fontWeight = FontWeight.Bold
+                ),
+                color = eqColors.textPrimary,
+                textAlign = TextAlign.Center
+              )
+
+              Spacer(modifier = Modifier.height(10.dp))
+
+              Text(
+                text = popupMessage.body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = eqColors.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+              )
+
+              if (popupMessage.statsSummary.isNotBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                  shape = CircleShape,
+                  color = eqColors.surfaceVariant,
+                  border = BorderStroke(0.8.dp, eqColors.hairlineBorder)
+                ) {
+                  Text(
+                    text = popupMessage.statsSummary,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                      fontWeight = FontWeight.SemiBold,
+                      fontFeatureSettings = "tnum"
+                    ),
+                    color = eqColors.textPrimary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                  )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(20.dp))
+
+              Button(
+                onClick = dismissDailyPopup,
+                interactionSource = ctaInteraction,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = eqColors.ctaPill,
+                  contentColor = eqColors.onCtaPill
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .heightIn(min = 48.dp)
+                  .bouncyScale(ctaInteraction, scaleDown = 0.96f)
+                  .testTag("btn_dismiss_daily_message")
+              ) {
+                Text(
+                  text = if (isEvening) "Cerrar día" else "Empezar hoy",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                )
+              }
             }
           }
         }

@@ -77,6 +77,7 @@ test("Unauthenticated user: cannot read or write users or subcollections", async
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).set(validUserPayload(ALICE_UID, past)));
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("completions").get());
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("customMissions").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("cosmetics").get());
 });
 
 test("Owner create, read, and partial update on /users/{userId} succeed", async () => {

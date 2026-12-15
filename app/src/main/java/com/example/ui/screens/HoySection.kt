@@ -49,16 +49,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -101,8 +98,6 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
 import com.example.data.db.DailyPlanEntity
-import com.example.domain.DailyMessageContent
-import com.example.domain.DailyMessageKind
 import com.example.domain.HelpfulnessRating
 import com.example.domain.HexagonCalculator
 import com.example.model.AssessmentReport
@@ -174,8 +169,6 @@ fun HoySection(
   onQuickRateMission: (BalanceMission, HelpfulnessRating) -> Unit = { _, _ -> },
   acceptedWeeklyChallenge: BalanceMission? = null,
   equippedFrameId: String = CosmeticCatalog.DEFAULT_FRAME_ID,
-  dailyMessage: DailyMessageContent? = null,
-  onDismissDailyMessage: () -> Unit = {},
   onSubstituteTwoMinute: (slotIndex: Int, dimensionIndex: Int) -> Unit = { _, _ -> },
   isProfilePanelOpen: Boolean = false,
   sharedTransitionScope: SharedTransitionScope? = null,
@@ -399,21 +392,6 @@ fun HoySection(
                 vertexLabelAlpha = 1f
               )
             }
-          }
-        }
-
-        // Mensaje del día (mañana o resumen nocturno, una vez por día)
-        AnimatedVisibility(
-          visible = dailyMessage != null,
-          enter = fadeIn(equilibrioTween(220, animScale)) + expandVertically(equilibrioTween(220, animScale)),
-          exit = fadeOut(equilibrioTween(150, animScale)) + shrinkVertically(equilibrioTween(150, animScale))
-        ) {
-          val msg = dailyMessage
-          if (msg != null) {
-            DailyMessageBanner(
-              message = msg,
-              onDismiss = onDismissDailyMessage
-            )
           }
         }
 
@@ -985,92 +963,6 @@ fun HoySection(
 }
 
 @Composable
-private fun DailyMessageBanner(
-  message: DailyMessageContent,
-  onDismiss: () -> Unit
-) {
-  val eqColors = MaterialTheme.equilibrioColors
-  val isEvening = message.kind == DailyMessageKind.EVENING_RECAP
-
-  Surface(
-    shape = RoundedCornerShape(20.dp),
-    color = if (isEvening) eqColors.heroSurface else eqColors.surfaceCard,
-    border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("daily_message_banner")
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Box(
-        modifier = Modifier
-          .size(34.dp)
-          .clip(CircleShape)
-          .background(if (isEvening) eqColors.secondaryContainer else eqColors.surfaceVariant),
-        contentAlignment = Alignment.Center
-      ) {
-        Icon(
-          imageVector = if (isEvening) Icons.Outlined.NightsStay else Icons.Outlined.WbSunny,
-          contentDescription = null,
-          tint = eqColors.accentText,
-          modifier = Modifier.size(18.dp)
-        )
-      }
-      Spacer(modifier = Modifier.width(12.dp))
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-      ) {
-        Text(
-          text = message.title,
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = if (isEvening) eqColors.onHeroSurface else eqColors.textPrimary
-        )
-        Text(
-          text = message.body,
-          style = MaterialTheme.typography.bodySmall,
-          color = eqColors.textSecondary,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis
-        )
-        if (message.statsSummary.isNotBlank()) {
-          Text(
-            text = message.statsSummary,
-            style = MaterialTheme.typography.labelSmall.copy(
-              fontWeight = FontWeight.SemiBold,
-              fontFeatureSettings = "tnum"
-            ),
-            color = eqColors.accentText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp)
-          )
-        }
-      }
-      Box(
-        modifier = Modifier
-          .size(48.dp)
-          .clip(CircleShape)
-          .clickable(onClick = onDismiss)
-          .testTag("btn_dismiss_daily_message"),
-        contentAlignment = Alignment.Center
-      ) {
-        Icon(
-          imageVector = Icons.Default.Close,
-          contentDescription = "Cerrar mensaje del día",
-          tint = eqColors.textTertiary,
-          modifier = Modifier.size(18.dp)
-        )
-      }
-    }
-  }
-}
-
-@Composable
 private fun ActiveDailyMissionHeroCard(
   slotIndex: Int,
   mission: BalanceMission,
@@ -1302,7 +1194,9 @@ private fun ActiveDailyMissionHeroCard(
         Text(
           text = mission.title,
           style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-          color = eqColors.textPrimary
+          color = eqColors.textPrimary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
         )
 
         Spacer(modifier = Modifier.height(6.dp))

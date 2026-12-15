@@ -438,12 +438,13 @@ fun LogrosSection(
               label = "next_badge_progress"
             )
             Surface(
-              shape = RoundedCornerShape(22.dp),
+              onClick = { selectedBadgeForSheet = nextBadge },
+              shape = RoundedCornerShape(20.dp),
               color = eqColors.surfaceCard,
               border = BorderStroke(0.8.dp, eqColors.hairlineBorder),
               modifier = Modifier.fillMaxWidth()
             ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(14.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -490,7 +491,7 @@ fun LogrosSection(
               Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                   modifier = Modifier
-                    .size(38.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(eqColors.surfaceVariant),
                   contentAlignment = Alignment.Center
@@ -499,7 +500,7 @@ fun LogrosSection(
                     imageVector = nextBadge.icon,
                     contentDescription = null,
                     tint = eqColors.accentPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                   )
                 }
 
@@ -509,7 +510,9 @@ fun LogrosSection(
                   Text(
                     text = nextBadge.title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = eqColors.textPrimary
+                    color = eqColors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = nextBadge.description,
@@ -519,6 +522,14 @@ fun LogrosSection(
                     overflow = TextOverflow.Ellipsis
                   )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                  text = "Ver más",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                  color = eqColors.accentText
+                )
               }
 
               Spacer(modifier = Modifier.height(12.dp))

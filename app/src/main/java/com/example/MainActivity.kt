@@ -144,7 +144,7 @@ fun EquilibrioApp(
   ) { state ->
     when (state) {
       is AppScreenState.Login -> {
-        BackHandler(enabled = !state.isRestoring) {
+        BackHandler(enabled = !state.isRestoring && viewModel.canCancelLogin()) {
           viewModel.cancelCloudSignIn()
         }
         LoginScreen(
@@ -157,8 +157,7 @@ fun EquilibrioApp(
           onRequiresPasswordLink = { email, credential ->
             viewModel.onGoogleRequiresPasswordLink(email, credential)
           },
-          onBack = { viewModel.cancelCloudSignIn() },
-          onSkip = { viewModel.cancelCloudSignIn() },
+          onBack = if (viewModel.canCancelLogin()) { { viewModel.cancelCloudSignIn() } } else null,
           isExternalLoading = state.isRestoring,
           externalError = state.errorMessage
         )

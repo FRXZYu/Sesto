@@ -88,8 +88,17 @@ class NavigationFlowTest {
   }
 
   @Test
-  fun `fresh app starts directly on Questionnaire then Report then Home without login or name gate`() {
+  fun `fresh app starts directly on Login, requires authentication, then flows into Questionnaire, Report, and Home`() {
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
+    assertTrue(viewModel.uiState.value is AppScreenState.Login)
+
+    // Cannot cancel or skip login without account
+    assertEquals(false, viewModel.canCancelLogin())
+    viewModel.cancelCloudSignIn()
+    assertTrue(viewModel.uiState.value is AppScreenState.Login)
+
+    // Authenticate with Google
+    viewModel.onContinueWithGoogle()
     assertTrue(viewModel.uiState.value is AppScreenState.Questionnaire)
 
     // 1. Complete 6-question assessment
@@ -100,13 +109,13 @@ class NavigationFlowTest {
     val transitioning = viewModel.uiState.value as AppScreenState.TransitioningToReport
     viewModel.onTransitionComplete(transitioning.scores)
 
-    // 2. Hexagon report -> Home directly (no NameInput / ProfilePhoto gate)
+    // 2. Hexagon report -> Home directly
     val report = viewModel.uiState.value as AppScreenState.Report
-    assertEquals(false, report.isProfileCompleted)
+    assertEquals(6, report.report.scores.size)
 
     viewModel.continueFromReport()
     val home = viewModel.uiState.value as AppScreenState.Home
-    assertEquals("Equilibrio", home.userProfile.name)
+    assertEquals("Kirenia", home.userProfile.name)
     assertTrue(repository.isProfileCompleted())
   }
 
@@ -416,6 +425,7 @@ class NavigationFlowTest {
   @Test
   fun `continueFromReport completes onboarding into Home even when profile was incomplete`() {
     repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
+    repository.markSignedIn()
 
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     val initialState = viewModel.uiState.value
@@ -437,6 +447,7 @@ class NavigationFlowTest {
         monthlyGoal = "Dormir 8 horas"
       )
     )
+    repository.markSignedIn()
 
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
     assertTrue(viewModel.uiState.value is AppScreenState.Home)
@@ -525,6 +536,7 @@ class NavigationFlowTest {
     assertEquals(null, MainActivity.resolveTargetTabFromIntent(invalidIntent))
 
     repository.saveScores(mapOf(0 to 6, 1 to 7, 2 to 5, 3 to 8, 4 to 6, 5 to 7))
+    repository.markSignedIn()
     val viewModel = MainViewModel(app, FakeCloudSyncGateway())
 
     viewModel.selectDimensionInReport(-99)

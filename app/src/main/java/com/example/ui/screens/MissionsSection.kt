@@ -1131,7 +1131,7 @@ internal fun CompactMissionCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 14.dp),
+        .padding(horizontal = 14.dp, vertical = 12.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1219,7 +1219,7 @@ internal fun CompactMissionCard(
         }
       }
 
-      Spacer(modifier = Modifier.width(12.dp))
+      Spacer(modifier = Modifier.width(10.dp))
 
       if (!mission.isCompleted && !isOffDayHabit) {
         Button(
@@ -1233,12 +1233,12 @@ internal fun CompactMissionCard(
           ),
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
           modifier = Modifier
-            .height(36.dp)
+            .height(34.dp)
             .bouncyScale(btnInteraction, scaleDown = 0.96f)
             .testTag("btn_continue_mission_${mission.id}")
         ) {
           Text(
-            text = "Ver detalles",
+            text = "Ver más",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
           )
           Spacer(modifier = Modifier.width(4.dp))

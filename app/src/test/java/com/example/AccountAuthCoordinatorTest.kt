@@ -135,6 +135,8 @@ class AccountAuthCoordinatorTest {
   @Test
   fun viewModel_persistsNameAndUpdatesProfilePhotoFromHome() = runBlocking {
     val vm = MainViewModel(app, FakeCloudSyncGateway())
+    assertTrue(vm.uiState.value is AppScreenState.Login)
+    vm.onContinueWithGoogle()
     assertTrue(vm.uiState.value is AppScreenState.Questionnaire)
 
     for (step in 0 until 6) {
@@ -146,7 +148,7 @@ class AccountAuthCoordinatorTest {
     vm.continueFromReport()
 
     val initialHome = vm.uiState.value as AppScreenState.Home
-    assertEquals("Equilibrio", initialHome.userProfile.name)
+    assertEquals("Kirenia", initialHome.userProfile.name)
 
     vm.onUpdateProfileIdentity("Elena", "", "")
     val renamedHome = vm.uiState.value as AppScreenState.Home

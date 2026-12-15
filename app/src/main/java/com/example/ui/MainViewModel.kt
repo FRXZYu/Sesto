@@ -125,7 +125,7 @@ class MainViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
   private val repository = AssessmentRepository(application)
 
-  private val _uiState = MutableStateFlow<AppScreenState>(AppScreenState.Questionnaire())
+  private val _uiState = MutableStateFlow<AppScreenState>(AppScreenState.Login())
   val uiState: StateFlow<AppScreenState> = _uiState.asStateFlow()
 
   private val _selectedHomeTab = MutableStateFlow(HomeTab.DEFAULT.index)
@@ -147,6 +147,15 @@ class MainViewModel @JvmOverloads constructor(
 
   private fun loadInitialState() {
     runCatching {
+      val app = getApplication<Application>()
+      val isCloudUser = cloudSync.currentUserUid(app) != null
+      val hasSignedIn = repository.hasSignedIn() || isCloudUser
+
+      if (!hasSignedIn) {
+        _uiState.value = AppScreenState.Login()
+        return
+      }
+
       val isProfileCompleted = repository.isProfileCompleted()
       val currentScores = repository.loadCurrentScores()
       val previousScores = repository.loadPreviousScores()
@@ -176,14 +185,13 @@ class MainViewModel @JvmOverloads constructor(
       }
       _uiState.value = AppScreenState.Home(userProfile = profile, report = report)
 
-      val app = getApplication<Application>()
-      if (cloudSync.currentUserUid(app) != null) {
+      if (isCloudUser) {
         viewModelScope.launch {
           runCatching { cloudSync.syncFullLocalStateToCloud(app) }
         }
       }
     }.onFailure {
-      _uiState.value = AppScreenState.Questionnaire()
+      _uiState.value = AppScreenState.Login()
     }
   }
 
@@ -220,6 +228,13 @@ class MainViewModel @JvmOverloads constructor(
     }
   }
 
+  fun canCancelLogin(): Boolean {
+    val hadLocalHome = runCatching {
+      repository.isProfileCompleted() && (repository.loadCurrentScores()?.size == 6)
+    }.getOrDefault(false)
+    return returnHomeAfterAuth && hadLocalHome
+  }
+
   fun cancelCloudSignIn() {
     val current = _uiState.value
     if ((current is AppScreenState.Login && current.isRestoring) ||
@@ -230,12 +245,13 @@ class MainViewModel @JvmOverloads constructor(
     val hadLocalHome = runCatching {
       repository.isProfileCompleted() && (repository.loadCurrentScores()?.size == 6)
     }.getOrDefault(false)
+    val shouldReturnHome = returnHomeAfterAuth && hadLocalHome
     returnHomeAfterAuth = false
     openedEmailDirectlyFromHome = false
-    if (hadLocalHome) {
+    if (shouldReturnHome) {
       backToHomeFromReport()
     } else {
-      _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
+      _uiState.value = AppScreenState.Login()
     }
   }
 
