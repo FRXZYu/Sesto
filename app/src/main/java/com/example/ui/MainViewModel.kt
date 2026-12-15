@@ -283,11 +283,15 @@ class MainViewModel @JvmOverloads constructor(
 
     val app = getApplication<Application>()
     val uid = cloudSync.currentUserUid(app)
-    val email = cloudSync.currentUserEmail(app) ?: "kirenia@example.com"
-    val emailFallbackName = email.substringBefore("@")
-      .takeIf { it.isNotBlank() }
-      ?.replaceFirstChar { it.uppercase() }
-      ?: "Equilibrio"
+    val email = cloudSync.currentUserEmail(app).orEmpty()
+    val emailFallbackName = if (email.isNotBlank()) {
+      email.substringBefore("@")
+        .takeIf { it.isNotBlank() }
+        ?.replaceFirstChar { it.uppercase() }
+        ?: ""
+    } else {
+      ""
+    }
     val displayName = cloudSync.currentUserDisplayName(app) ?: emailFallbackName
     val photoUrl = cloudSync.currentUserPhotoUrl(app)
     val hadLocalAssessment = runCatching { repository.hasCompletedAssessment() }.getOrDefault(false)
@@ -298,10 +302,12 @@ class MainViewModel @JvmOverloads constructor(
       pendingName = displayName
       pendingPhotoUri = photoUrl
       runCatching {
-        repository.saveAccountEmail(email)
+        if (email.isNotBlank()) {
+          repository.saveAccountEmail(email)
+        }
         repository.markSignedIn()
         val base = localProfile ?: UserProfile()
-        val mergedName = if (base.name.isBlank() || base.name == "Equilibrio") displayName else base.name
+        val mergedName = if (base.name.isBlank()) displayName else base.name
         repository.saveProfile(base.copy(name = mergedName, photoUri = base.photoUri ?: photoUrl))
       }
       returnHomeAfterAuth = false
@@ -384,7 +390,9 @@ class MainViewModel @JvmOverloads constructor(
             pendingEmail = email
             pendingName = mergedName
             pendingPhotoUri = mergedPhoto
-            repository.saveAccountEmail(email)
+            if (email.isNotBlank()) {
+              repository.saveAccountEmail(email)
+            }
             repository.markSignedIn()
             repository.saveProfile(existing.copy(name = mergedName, photoUri = mergedPhoto))
             runCatching { cloudSync.syncFullLocalStateToCloud(app) }
@@ -405,7 +413,9 @@ class MainViewModel @JvmOverloads constructor(
             pendingEmail = email
             pendingName = displayName
             pendingPhotoUri = photoUrl
-            repository.saveAccountEmail(email)
+            if (email.isNotBlank()) {
+              repository.saveAccountEmail(email)
+            }
             repository.markSignedIn()
             repository.saveProfile(UserProfile(name = displayName, photoUri = photoUrl))
             _uiState.value = AppScreenState.Questionnaire(currentStep = 0, scores = emptyMap())
@@ -431,7 +441,7 @@ class MainViewModel @JvmOverloads constructor(
   }
 
   fun onNameSubmitted(name: String) {
-    pendingName = name.trim().ifEmpty { "Kirenia" }
+    pendingName = name.trim()
     val nextScreen = AppScreenState.ProfilePhoto(name = pendingName, photoUri = pendingPhotoUri)
     showLoadingTransition(
       quote = "Reconocer tu identidad es el primer paso hacia una autoestima inquebrantable.",
@@ -447,7 +457,7 @@ class MainViewModel @JvmOverloads constructor(
     pendingPhotoUri = photoUri
     val existing = runCatching { repository.loadProfile() }.getOrNull() ?: UserProfile()
     val updatedProfile = existing.copy(
-      name = pendingName.trim().ifEmpty { existing.name.ifBlank { "Kirenia" } },
+      name = pendingName.trim().ifEmpty { existing.name.trim() },
       photoUri = pendingPhotoUri
     )
     repository.saveProfile(updatedProfile)
@@ -616,7 +626,7 @@ class MainViewModel @JvmOverloads constructor(
       return
     }
     val existing = runCatching { repository.loadProfile() }.getOrNull() ?: UserProfile()
-    val completedProfile = existing.copy(name = existing.name.ifBlank { "Equilibrio" })
+    val completedProfile = existing.copy(name = existing.name.trim())
     runCatching { repository.saveProfile(completedProfile) }
     val savedProfile = runCatching { repository.loadProfile() }.getOrDefault(completedProfile)
     syncUserDataToCloud()
@@ -668,15 +678,17 @@ class MainViewModel @JvmOverloads constructor(
   }
 
   fun onUpdateProfileIdentity(name: String, zodiacSign: String, zodiacSymbol: String) {
-    val cleanName = name.trim().ifBlank { pendingName.ifBlank { "Equilibrio" } }
-    runCatching { repository.updateProfileIdentity(cleanName, zodiacSign, zodiacSymbol) }
+    val cleanName = name.trim().ifBlank { pendingName.trim() }
+    val cleanZodiac = zodiacSign.trim()
+    val cleanSymbol = zodiacSymbol.trim()
+    runCatching { repository.updateProfileIdentity(cleanName, cleanZodiac, cleanSymbol) }
     syncUserDataToCloud()
     val current = _uiState.value
     if (current is AppScreenState.Home) {
       val updatedProfile = current.userProfile.copy(
         name = cleanName,
-        zodiacSign = zodiacSign.trim().ifBlank { current.userProfile.zodiacSign },
-        zodiacSymbol = zodiacSymbol.trim().ifBlank { current.userProfile.zodiacSymbol }
+        zodiacSign = cleanZodiac,
+        zodiacSymbol = cleanSymbol
       )
       _uiState.value = current.copy(userProfile = updatedProfile)
     }

@@ -40,8 +40,6 @@
         "uid",
         "email",
         "name",
-        "zodiacSign",
-        "zodiacSymbol",
         "monthlyGoal",
         "chosenFocusDimensions",
         "profileCompleted",

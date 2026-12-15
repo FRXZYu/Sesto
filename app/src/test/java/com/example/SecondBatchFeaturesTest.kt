@@ -80,7 +80,7 @@ class SecondBatchFeaturesTest {
 
     // 1. Morning greeting shown on first morning open
     val morning = DailyMessageEngine.resolveMessageForOpen(
-      userName = "Kirenia Gutierrez",
+      userName = "Andrea Morales",
       hourOfDay = 9,
       todayKey = today,
       lastMorningDate = assessmentRepo.getLastMorningMessageDate(),
@@ -90,12 +90,12 @@ class SecondBatchFeaturesTest {
     )
     assertNotNull(morning)
     assertEquals(DailyMessageKind.MORNING_GREETING, morning?.kind)
-    assertEquals("Buenos días, Kirenia", morning?.title)
+    assertEquals("Buenos días, Andrea", morning?.title)
 
     // Persisted seen date -> second morning open on same date returns null
     assessmentRepo.markDailyMessageSeen(DailyMessageKind.MORNING_GREETING, today)
     val secondMorning = DailyMessageEngine.resolveMessageForOpen(
-      userName = "Kirenia Gutierrez",
+      userName = "Andrea Morales",
       hourOfDay = 12,
       todayKey = today,
       lastMorningDate = assessmentRepo.getLastMorningMessageDate(),
@@ -112,7 +112,7 @@ class SecondBatchFeaturesTest {
       CompletionRecord(3, "m3", 1, today, expAwarded = 20)
     )
     val evening = DailyMessageEngine.resolveMessageForOpen(
-      userName = "Kirenia Gutierrez",
+      userName = "Andrea Morales",
       hourOfDay = 21,
       todayKey = today,
       lastMorningDate = assessmentRepo.getLastMorningMessageDate(),
@@ -129,7 +129,7 @@ class SecondBatchFeaturesTest {
 
     assessmentRepo.markDailyMessageSeen(DailyMessageKind.EVENING_RECAP, today)
     val secondEvening = DailyMessageEngine.resolveMessageForOpen(
-      userName = "Kirenia Gutierrez",
+      userName = "Andrea Morales",
       hourOfDay = 23,
       todayKey = today,
       lastMorningDate = assessmentRepo.getLastMorningMessageDate(),

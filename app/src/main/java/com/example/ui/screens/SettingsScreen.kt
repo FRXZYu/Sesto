@@ -2491,7 +2491,7 @@ private fun AboutBottomSheetContent() {
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-          text = "Esta aplicación está única y diseñadamente para Kirenia Gutierrez, con cariño: Juan Burdick",
+          text = "Hecha con cariño para tu equilibrio.",
           style = MaterialTheme.typography.titleLarge.copy(
             fontFamily = EditorialSerif,
             fontSize = 20.sp,

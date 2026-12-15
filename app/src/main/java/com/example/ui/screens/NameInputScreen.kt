@@ -100,7 +100,7 @@ fun NameInputScreen(
       OutlinedTextField(
         value = name,
         onValueChange = { name = it },
-        placeholder = { Text("Escribe tu nombre (ej. Kirenia)", color = eqColors.textSecondary) },
+        placeholder = { Text("Escribe tu nombre", color = eqColors.textSecondary) },
         singleLine = true,
         shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
@@ -119,16 +119,22 @@ fun NameInputScreen(
     }
 
     val continueInteraction = rememberBounceInteractionSource()
+    val isNameValid = name.trim().isNotBlank()
     Button(
       onClick = {
-        val trimmed = name.trim().ifEmpty { "Kirenia" }
-        onNameSubmitted(trimmed)
+        val trimmed = name.trim()
+        if (trimmed.isNotBlank()) {
+          onNameSubmitted(trimmed)
+        }
       },
+      enabled = isNameValid,
       interactionSource = continueInteraction,
       shape = RoundedCornerShape(18.dp),
       colors = ButtonDefaults.buttonColors(
         containerColor = eqColors.accentPrimary,
-        contentColor = eqColors.onAccentPrimary
+        contentColor = eqColors.onAccentPrimary,
+        disabledContainerColor = eqColors.surfaceVariant,
+        disabledContentColor = eqColors.textTertiary
       ),
       elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
       modifier = Modifier

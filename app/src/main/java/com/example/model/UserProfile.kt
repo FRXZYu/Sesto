@@ -3,8 +3,8 @@ package com.example.model
 data class UserProfile(
   val name: String = "",
   val photoUri: String? = null,
-  val zodiacSign: String = "Aries",
-  val zodiacSymbol: String = "♈",
+  val zodiacSign: String = "",
+  val zodiacSymbol: String = "",
   val monthlyGoal: String = "Quiero ser mi mejor versión",
   val chosenFocusDimensions: Set<Int> = emptySet(),
   val level: Int = 1,

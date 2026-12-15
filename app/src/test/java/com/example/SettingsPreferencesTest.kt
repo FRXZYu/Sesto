@@ -95,7 +95,7 @@ class SettingsPreferencesTest {
         firstDayOfWeek = FirstDayOfWeek.SUNDAY,
         dailyGoalCount = 5,
         confirmHabitCompletion = false,
-        accountEmail = "kirenia@equilibrio.app"
+        accountEmail = "andrea@equilibrio.app"
       )
     )
     balanceRepository.updateMonthlyGoal(
@@ -103,9 +103,9 @@ class SettingsPreferencesTest {
       reason = "Hacerla más realista"
     )
     balanceRepository.updateProfileIdentity(
-      name = "Kirenia",
-      zodiacSign = "Leo",
-      zodiacSymbol = "♌"
+      name = "Andrea",
+      zodiacSign = "",
+      zodiacSymbol = ""
     )
 
     val syncedPrefs = observerRepo.appPrefsFlow.value
@@ -113,13 +113,13 @@ class SettingsPreferencesTest {
     assertEquals(FirstDayOfWeek.SUNDAY, syncedPrefs.firstDayOfWeek)
     assertEquals(5, syncedPrefs.dailyGoalCount)
     assertFalse(syncedPrefs.confirmHabitCompletion)
-    assertEquals("kirenia@equilibrio.app", syncedPrefs.accountEmail)
+    assertEquals("andrea@equilibrio.app", syncedPrefs.accountEmail)
     assertEquals("Hacerla más realista", syncedPrefs.lastGoalChangeReason)
 
     val syncedProfile = observerRepo.baseProfileFlow.value
-    assertEquals("Kirenia", syncedProfile.name)
-    assertEquals("Leo", syncedProfile.zodiacSign)
-    assertEquals("♌", syncedProfile.zodiacSymbol)
+    assertEquals("Andrea", syncedProfile.name)
+    assertEquals("", syncedProfile.zodiacSign)
+    assertEquals("", syncedProfile.zodiacSymbol)
     assertEquals("Dormir mejor y disfrutar el proceso", syncedProfile.monthlyGoal)
   }
 

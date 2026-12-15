@@ -115,7 +115,9 @@ class NavigationFlowTest {
 
     viewModel.continueFromReport()
     val home = viewModel.uiState.value as AppScreenState.Home
-    assertEquals("Kirenia", home.userProfile.name)
+    assertEquals("", home.userProfile.name)
+    assertEquals("", home.userProfile.zodiacSign)
+    assertEquals("", home.userProfile.zodiacSymbol)
     assertTrue(repository.isProfileCompleted())
   }
 
@@ -160,11 +162,11 @@ class NavigationFlowTest {
   fun `returning user after reinstall restores full cloud backup into Room and prefs and navigates directly to Home`() = runBlocking {
     val cloudBackup = CloudUserBackup(
       userData = mapOf(
-        "uid" to "google_uid_kirenia",
-        "email" to "kirenia@gmail.com",
-        "name" to "Kirenia Gutierrez",
-        "zodiacSign" to "Piscis",
-        "zodiacSymbol" to "♓",
+        "uid" to "google_uid_andrea",
+        "email" to "andrea@ejemplo.com",
+        "name" to "Andrea Morales",
+        "zodiacSign" to "",
+        "zodiacSymbol" to "",
         "monthlyGoal" to "Dormir 8 horas y entrenar 4 días",
         "chosenFocusDimensions" to listOf(0, 2, 4),
         "currentScores" to mapOf("0" to 7, "1" to 8, "2" to 6, "3" to 7, "4" to 8, "5" to 9),
@@ -234,9 +236,9 @@ class NavigationFlowTest {
     )
 
     val fakeCloud = FakeCloudSyncGateway(
-      uid = "google_uid_kirenia",
-      displayName = "Kirenia",
-      email = "kirenia@gmail.com",
+      uid = "google_uid_andrea",
+      displayName = "Andrea",
+      email = "andrea@ejemplo.com",
       backupResult = Result.success(cloudBackup)
     )
 
@@ -251,7 +253,7 @@ class NavigationFlowTest {
     }
     assertTrue("Expected direct Home navigation on cloud restore, got $state", state is AppScreenState.Home)
     val home = state as AppScreenState.Home
-    assertEquals("Kirenia Gutierrez", home.userProfile.name)
+    assertEquals("Andrea Morales", home.userProfile.name)
     assertEquals(setOf(0, 2, 4), home.userProfile.chosenFocusDimensions)
 
     val restoredPrefs = repository.readAppPreferences()
@@ -259,7 +261,7 @@ class NavigationFlowTest {
     assertEquals(FirstDayOfWeek.SUNDAY, restoredPrefs.firstDayOfWeek)
     assertEquals(4, restoredPrefs.dailyGoalCount)
     assertEquals(false, restoredPrefs.confirmHabitCompletion)
-    assertEquals("kirenia@gmail.com", restoredPrefs.accountEmail)
+    assertEquals("andrea@ejemplo.com", restoredPrefs.accountEmail)
     assertEquals("theme_ocre_sol", restoredPrefs.equippedThemeId)
     assertEquals("frame_aro_ocre", restoredPrefs.equippedFrameId)
 
@@ -285,8 +287,8 @@ class NavigationFlowTest {
   fun `new authenticated user without cloud backup or local assessment goes to Questionnaire`() = runBlocking {
     val fakeCloud = FakeCloudSyncGateway(
       uid = "new_user_uid",
-      displayName = "Kirenia Gutierrez",
-      email = "nueva@gmail.com",
+      displayName = "Andrea Morales",
+      email = "nueva@ejemplo.com",
       backupResult = Result.success(null)
     )
 
@@ -298,15 +300,15 @@ class NavigationFlowTest {
       viewModel.uiState.first { it !is AppScreenState.Login || !it.isRestoring }
     }
     assertTrue("Expected Questionnaire for fresh cloud account, got $state", state is AppScreenState.Questionnaire)
-    assertEquals("Kirenia Gutierrez", repository.loadProfile().name)
+    assertEquals("Andrea Morales", repository.loadProfile().name)
   }
 
   @Test
   fun `cloud fetch error keeps user on Login with error banner instead of resetting to onboarding`() = runBlocking {
     val fakeCloud = FakeCloudSyncGateway(
       uid = "uid_err",
-      displayName = "Kirenia",
-      email = "kirenia@gmail.com",
+      displayName = "Andrea",
+      email = "andrea@ejemplo.com",
       backupResult = Result.failure(IllegalStateException("Sin conexión a internet"))
     )
 
@@ -341,10 +343,10 @@ class NavigationFlowTest {
     val cloudBackup = CloudUserBackup(
       userData = mapOf(
         "uid" to "email_uid_123",
-        "email" to "kirenia.correo@gmail.com",
-        "name" to "Kirenia",
-        "zodiacSign" to "Piscis",
-        "zodiacSymbol" to "♓",
+        "email" to "andrea.correo@ejemplo.com",
+        "name" to "Andrea",
+        "zodiacSign" to "",
+        "zodiacSymbol" to "",
         "monthlyGoal" to "Meditación diaria",
         "chosenFocusDimensions" to listOf(1, 3),
         "currentScores" to mapOf("0" to 8, "1" to 7, "2" to 8, "3" to 7, "4" to 8, "5" to 8),
@@ -370,7 +372,7 @@ class NavigationFlowTest {
     val fakeCloud = FakeCloudSyncGateway(
       uid = "email_uid_123",
       displayName = null,
-      email = "kirenia.correo@gmail.com",
+      email = "andrea.correo@ejemplo.com",
       backupResult = Result.success(cloudBackup)
     )
 
@@ -383,8 +385,8 @@ class NavigationFlowTest {
     }
     assertTrue("Expected direct Home navigation for email restore, got $state", state is AppScreenState.Home)
     val home = state as AppScreenState.Home
-    assertEquals("Kirenia", home.userProfile.name)
-    assertEquals("kirenia.correo@gmail.com", repository.readAppPreferences().accountEmail)
+    assertEquals("Andrea", home.userProfile.name)
+    assertEquals("andrea.correo@ejemplo.com", repository.readAppPreferences().accountEmail)
   }
 
   @Test

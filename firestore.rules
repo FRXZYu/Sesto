@@ -34,8 +34,8 @@ service cloud.firestore {
              (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 1000)) &&
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 150000)) &&
              (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 20)) &&
-             data.zodiacSign is string && data.zodiacSign.size() >= 1 && data.zodiacSign.size() <= 40 &&
-             data.zodiacSymbol is string && data.zodiacSymbol.size() >= 1 && data.zodiacSymbol.size() <= 10 &&
+             (!('zodiacSign' in data) || (data.zodiacSign is string && data.zodiacSign.size() <= 40)) &&
+             (!('zodiacSymbol' in data) || (data.zodiacSymbol is string && data.zodiacSymbol.size() <= 10)) &&
              data.monthlyGoal is string && data.monthlyGoal.size() >= 1 && data.monthlyGoal.size() <= 400 &&
              data.chosenFocusDimensions is list && data.chosenFocusDimensions.size() <= 6 &&
                (data.chosenFocusDimensions.size() == 0 || data.chosenFocusDimensions[0] is int) &&
@@ -120,7 +120,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll([
-                         'uid', 'email', 'name', 'zodiacSign', 'zodiacSymbol', 'monthlyGoal',
+                         'uid', 'email', 'name', 'monthlyGoal',
                          'chosenFocusDimensions', 'profileCompleted', 'assessmentCompleted',
                          'savedMissionIds', 'themeMode', 'firstDayOfWeek', 'dailyGoalCount',
                          'confirmHabitCompletion', 'lastGoalChangeReason', 'dailyReminderEnabled',

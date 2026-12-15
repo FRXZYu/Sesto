@@ -37,7 +37,7 @@ class VisualPolishAndCompletionTest {
   val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   private val sampleProfile = UserProfile(
-    name = "Kirenia",
+    name = "Andrea",
     level = 2,
     rank = "Exploradora",
     exp = 240,

@@ -148,11 +148,16 @@ class AccountAuthCoordinatorTest {
     vm.continueFromReport()
 
     val initialHome = vm.uiState.value as AppScreenState.Home
-    assertEquals("Kirenia", initialHome.userProfile.name)
+    assertEquals("", initialHome.userProfile.name)
+    assertEquals("", initialHome.userProfile.zodiacSign)
+    assertEquals("", initialHome.userProfile.zodiacSymbol)
+    assertEquals("", repository.readAppPreferences().accountEmail)
 
     vm.onUpdateProfileIdentity("Elena", "", "")
     val renamedHome = vm.uiState.value as AppScreenState.Home
     assertEquals("Elena", renamedHome.userProfile.name)
+    assertEquals("", renamedHome.userProfile.zodiacSign)
+    assertEquals("", renamedHome.userProfile.zodiacSymbol)
 
     val tempPhoto = File(app.cacheDir, "vm_photo_test.jpg")
     val bmp = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)

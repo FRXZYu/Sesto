@@ -317,8 +317,8 @@ class AssessmentRepository(context: Context) {
     prefs.edit()
       .putString(KEY_USER_NAME, profile.name)
       .putString(KEY_USER_PHOTO, durablePhoto)
-      .putString(KEY_USER_ZODIAC, profile.zodiacSign.ifBlank { "Aries" })
-      .putString(KEY_USER_ZODIAC_SYMBOL, profile.zodiacSymbol.ifBlank { "♈" })
+      .putString(KEY_USER_ZODIAC, profile.zodiacSign.trim())
+      .putString(KEY_USER_ZODIAC_SYMBOL, profile.zodiacSymbol.trim())
       .putString(KEY_USER_GOAL, profile.monthlyGoal.ifBlank { DEFAULT_GOAL })
       .putString(KEY_USER_BIRTH_DATE, profile.birthDate.trim().take(20))
       .putString(KEY_FOCUS_DIMENSIONS, cleanFocus.sorted().joinToString(","))
@@ -344,8 +344,8 @@ class AssessmentRepository(context: Context) {
 
   fun updateProfileIdentity(name: String, zodiacSign: String, zodiacSymbol: String) {
     val cleanName = name.trim()
-    val cleanZodiac = zodiacSign.trim().ifBlank { "Aries" }
-    val cleanSymbol = zodiacSymbol.trim().ifBlank { "♈" }
+    val cleanZodiac = zodiacSign.trim()
+    val cleanSymbol = zodiacSymbol.trim()
     prefs.edit()
       .putString(KEY_USER_NAME, cleanName)
       .putString(KEY_USER_ZODIAC, cleanZodiac)
@@ -501,8 +501,8 @@ class AssessmentRepository(context: Context) {
       rawPhoto.startsWith("http://", ignoreCase = true) || rawPhoto.startsWith("https://", ignoreCase = true) -> rawPhoto
       else -> rawPhoto
     }
-    val zodiac = prefs.getString(KEY_USER_ZODIAC, "Aries") ?: "Aries"
-    val zodiacSymbol = prefs.getString(KEY_USER_ZODIAC_SYMBOL, "♈") ?: "♈"
+    val zodiac = prefs.getString(KEY_USER_ZODIAC, "") ?: ""
+    val zodiacSymbol = prefs.getString(KEY_USER_ZODIAC_SYMBOL, "") ?: ""
     val goal = prefs.getString(KEY_USER_GOAL, DEFAULT_GOAL) ?: DEFAULT_GOAL
     val birthDate = prefs.getString(KEY_USER_BIRTH_DATE, "") ?: ""
     val focus = readFocusDimensions()
@@ -533,8 +533,8 @@ class AssessmentRepository(context: Context) {
       cloudPhotoUri = cloudPhotoUri,
       photoBase64 = cloudPhotoBase64
     )
-    val zodiacSign = (cloudData["zodiacSign"] as? String)?.ifBlank { "Aries" } ?: "Aries"
-    val zodiacSymbol = (cloudData["zodiacSymbol"] as? String)?.ifBlank { "♈" } ?: "♈"
+    val zodiacSign = (cloudData["zodiacSign"] as? String).orEmpty().trim()
+    val zodiacSymbol = (cloudData["zodiacSymbol"] as? String).orEmpty().trim()
     val monthlyGoal = (cloudData["monthlyGoal"] as? String)?.ifBlank { DEFAULT_GOAL } ?: DEFAULT_GOAL
     val birthDate = (cloudData["birthDate"] as? String).orEmpty().take(20)
     val email = (cloudData["email"] as? String).orEmpty()

@@ -66,7 +66,7 @@ import com.example.ui.theme.equilibrioColors
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZodiacAndGoalScreen(
-  initialZodiac: String = "Aries",
+  initialZodiac: String = "",
   initialGoal: String = "Quiero ser mi mejor versión",
   onFinished: (zodiacSign: String, zodiacSymbol: String, monthlyGoal: String) -> Unit,
   modifier: Modifier = Modifier

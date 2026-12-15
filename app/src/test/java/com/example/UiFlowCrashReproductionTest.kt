@@ -3,6 +3,8 @@ package com.example
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -25,6 +28,7 @@ import com.example.data.CloudSyncHelper
 import com.example.model.UserProfile
 import com.example.ui.screens.DimensionDetailDialog
 import com.example.ui.screens.MainHomeScreen
+import com.example.ui.screens.NameInputScreen
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
@@ -45,9 +49,9 @@ class UiFlowCrashReproductionTest {
   val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   private val sampleProfile = UserProfile(
-    name = "Kirenia",
-    zodiacSign = "Piscis",
-    zodiacSymbol = "♓",
+    name = "Andrea",
+    zodiacSign = "",
+    zodiacSymbol = "",
     monthlyGoal = "Dormir 8 horas y cuidar mi calma",
     level = 2,
     rank = "Exploradora",
@@ -173,10 +177,10 @@ class UiFlowCrashReproductionTest {
     assertTrue(composeRule.onAllNodesWithText("Signo zodiacal").fetchSemanticsNodes().isEmpty())
 
     composeRule.onNodeWithTag("input_settings_profile_name").performTextClearance()
-    composeRule.onNodeWithTag("input_settings_profile_name").performTextInput("Kirenia G.")
+    composeRule.onNodeWithTag("input_settings_profile_name").performTextInput("Andrea G.")
     composeRule.onNodeWithTag("btn_save_profile_identity").performClick()
     composeRule.waitForIdle()
-    assertEquals("Kirenia G.", savedName)
+    assertEquals("Andrea G.", savedName)
   }
 
   @Test
@@ -481,12 +485,12 @@ class UiFlowCrashReproductionTest {
     composeRule.onNodeWithTag("btn_profile_card_edit").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("input_profile_card_name").performTextClearance()
-    composeRule.onNodeWithTag("input_profile_card_name").performTextInput("Kirenia Sol")
+    composeRule.onNodeWithTag("input_profile_card_name").performTextInput("Andrea Sol")
     assertTrue(composeRule.onAllNodesWithTag("input_profile_card_goal").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("btn_profile_card_save").performClick()
     composeRule.waitForIdle()
 
-    assertEquals("Kirenia Sol", savedName)
+    assertEquals("Andrea Sol", savedName)
     composeRule.onNodeWithTag("profile_card_name").assertIsDisplayed()
   }
 
@@ -567,5 +571,32 @@ class UiFlowCrashReproductionTest {
     composeRule.onNodeWithTag("hoy_scroll_container").performTouchInput { swipeUp() }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("btn_hoy_next_phrase").assertIsDisplayed()
+  }
+
+  @Test
+  fun name_input_uses_neutral_placeholder_and_disables_continue_when_blank() {
+    var submittedName = ""
+    composeRule.setContent {
+      MyApplicationTheme(darkTheme = true) {
+        NameInputScreen(
+          initialName = "",
+          onNameSubmitted = { submittedName = it }
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Escribe tu nombre").assertIsDisplayed()
+    composeRule.onNodeWithTag("btn_continue_name").assertIsNotEnabled()
+
+    composeRule.onNodeWithTag("input_user_name").performTextInput("   ")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_continue_name").assertIsNotEnabled()
+
+    composeRule.onNodeWithTag("input_user_name").performTextClearance()
+    composeRule.onNodeWithTag("input_user_name").performTextInput("  Andrea  ")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("btn_continue_name").assertIsEnabled().performClick()
+    composeRule.waitForIdle()
+    assertEquals("Andrea", submittedName)
   }
 }

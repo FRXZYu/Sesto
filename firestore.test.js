@@ -17,12 +17,12 @@ const emulatorPort = parseInt(emulatorPortStr, 10);
 function validUserPayload(uid, ts) {
   return {
     uid,
-    email: "kirenia@example.com",
-    name: "Kirenia",
+    email: "usuario@ejemplo.com",
+    name: "Andrea",
     photoBase64: "AQIDBA==",
     birthDate: "15/06/1998",
-    zodiacSign: "Géminis",
-    zodiacSymbol: "♊",
+    zodiacSign: "",
+    zodiacSymbol: "",
     monthlyGoal: "Dormir mejor y disfrutar cada día",
     chosenFocusDimensions: [0, 2],
     currentScores: { "0": 7, "1": 6, "2": 8, "3": 7, "4": 6, "5": 7 },
@@ -87,6 +87,15 @@ test("Owner create, read, and partial update on /users/{userId} succeed", async 
 
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set(validUserPayload(ALICE_UID, created))
+  );
+
+  // Create without zodiacSign/zodiacSymbol succeeds
+  const payloadWithoutZodiac = validUserPayload("alice_no_zodiac", created);
+  delete payloadWithoutZodiac.zodiacSign;
+  delete payloadWithoutZodiac.zodiacSymbol;
+  await assertSucceeds(
+    testEnv.authenticatedContext("alice_no_zodiac").firestore()
+      .collection("users").doc("alice_no_zodiac").set(payloadWithoutZodiac)
   );
 
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
